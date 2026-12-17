@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LX Music</string>
+    <string name="nav_search">搜尋</string>
+    <string name="nav_songlist">歌單</string>
+    <string name="nav_leaderboard">排行榜</string>
+    <string name="nav_mine">我的</string>
+    <string name="m0_placeholder">M0 原生工程骨架，功能將在後續里程碑接入</string>
+    <string name="mini_player_title">尚未播放</string>
+    <string name="mini_player_subtitle">播放功能將在 M0/M1 接入</string>
+    <string name="mini_player_play">播放</string>
+</resources>

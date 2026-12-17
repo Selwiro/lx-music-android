@@ -1,0 +1,12 @@
+LX Music Native Android
+
+This project is a Kotlin/Jetpack Compose rewrite based on LX Music Mobile:
+  https://github.com/lyswhut/lx-music-mobile
+
+Source baseline used for the rewrite:
+  https://github.com/Selwiro/lx-music-android
+
+Original project by lyswhut and contributors.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+The original README, including its supplementary terms, is preserved at
+legacy-rn/README.md.

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LX Music</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_songlist">Playlists</string>
+    <string name="nav_leaderboard">Charts</string>
+    <string name="nav_mine">Mine</string>
+    <string name="m0_placeholder">M0 native shell. Features will be added in later milestones.</string>
+    <string name="mini_player_title">Nothing playing</string>
+    <string name="mini_player_subtitle">Playback arrives in M0/M1</string>
+    <string name="mini_player_play">Play</string>
+</resources>
