@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -38,47 +40,70 @@ import androidx.navigation.compose.rememberNavController
 import com.selwiro.lxmusic.R
 import com.selwiro.lxmusic.ui.components.MiniPlayerBar
 import com.selwiro.lxmusic.ui.navigation.TopLevelDestination
+import com.selwiro.lxmusic.ui.screens.mine.MineScreen
 import com.selwiro.lxmusic.ui.screens.search.SearchScreen
+import com.selwiro.lxmusic.ui.screens.source.CustomSourcesScreen
+
+private const val CUSTOM_SOURCES_ROUTE = "custom_sources"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LxMusicApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = TopLevelDestination.entries.firstOrNull {
-        it.route == backStackEntry?.destination?.route
-    } ?: TopLevelDestination.Search
+    val currentRoute = backStackEntry?.destination?.route
+    val currentDestination = TopLevelDestination.entries.firstOrNull { it.route == currentRoute }
+        ?: if (currentRoute == null) TopLevelDestination.Search else null
+    val isTopLevel = currentDestination != null
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(text = stringResource(currentDestination.labelRes)) },
+                title = {
+                    Text(
+                        text = stringResource(
+                            currentDestination?.labelRes ?: R.string.custom_sources_title,
+                        ),
+                    )
+                },
+                navigationIcon = {
+                    if (!isTopLevel) {
+                        IconButton(onClick = { navController.navigateUp() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.navigate_back),
+                            )
+                        }
+                    }
+                },
             )
         },
         bottomBar = {
-            Column {
-                MiniPlayerBar()
-                NavigationBar {
-                    TopLevelDestination.entries.forEach { destination ->
-                        NavigationBarItem(
-                            selected = destination == currentDestination,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+            if (isTopLevel) {
+                Column {
+                    MiniPlayerBar()
+                    NavigationBar {
+                        TopLevelDestination.entries.forEach { destination ->
+                            NavigationBarItem(
+                                selected = destination == currentDestination,
+                                onClick = {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = null,
-                                )
-                            },
-                            label = { Text(text = stringResource(destination.labelRes)) },
-                        )
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = destination.icon,
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = { Text(text = stringResource(destination.labelRes)) },
+                            )
+                        }
                     }
                 }
             }
@@ -93,12 +118,21 @@ fun LxMusicApp() {
         ) {
             TopLevelDestination.entries.forEach { destination ->
                 composable(route = destination.route) {
-                    if (destination == TopLevelDestination.Search) {
-                        SearchScreen()
-                    } else {
-                        PlaceholderScreen(destination = destination)
+                    when (destination) {
+                        TopLevelDestination.Search -> SearchScreen()
+                        TopLevelDestination.Mine -> MineScreen(
+                            onOpenCustomSources = {
+                                navController.navigate(CUSTOM_SOURCES_ROUTE) {
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                        else -> PlaceholderScreen(destination = destination)
                     }
                 }
+            }
+            composable(route = CUSTOM_SOURCES_ROUTE) {
+                CustomSourcesScreen()
             }
         }
     }
