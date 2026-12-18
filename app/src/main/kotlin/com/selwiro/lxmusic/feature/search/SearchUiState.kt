@@ -1,0 +1,15 @@
+package com.selwiro.lxmusic.feature.search
+
+import com.selwiro.lxmusic.core.source.MusicTrack
+
+data class SearchUiState(
+    val query: String = "",
+    val items: List<MusicTrack> = emptyList(),
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasSearched: Boolean = false,
+    val errorMessage: String? = null,
+    val page: Int = 0,
+    val total: Int = 0,
+    val hasMore: Boolean = false,
+)

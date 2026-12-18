@@ -9,4 +9,15 @@
     <string name="mini_player_title">尚未播放</string>
     <string name="mini_player_subtitle">播放功能将在 M0/M1 接入</string>
     <string name="mini_player_play">播放</string>
+    <string name="search_hint">搜索歌曲</string>
+    <string name="search_clear">清空搜索</string>
+    <string name="search_loading">正在搜索…</string>
+    <string name="search_initial">输入歌名、歌手或专辑开始搜索</string>
+    <string name="search_empty">没有找到相关歌曲</string>
+    <string name="search_error">搜索失败</string>
+    <string name="search_retry">重试</string>
+    <string name="search_load_more">加载更多</string>
+    <string name="search_loading_more">正在加载…</string>
+    <string name="search_summary">%1$s · 共 %2$d 首</string>
+    <string name="source_kw_name">酷我音乐</string>
 </resources>

@@ -9,4 +9,15 @@
     <string name="mini_player_title">Nothing playing</string>
     <string name="mini_player_subtitle">Playback arrives in M0/M1</string>
     <string name="mini_player_play">Play</string>
+    <string name="search_hint">Search songs</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_loading">Searching…</string>
+    <string name="search_initial">Enter a song, artist, or album to start searching</string>
+    <string name="search_empty">No matching songs</string>
+    <string name="search_error">Search failed</string>
+    <string name="search_retry">Retry</string>
+    <string name="search_load_more">Load more</string>
+    <string name="search_loading_more">Loading…</string>
+    <string name="search_summary">%1$s · %2$d songs</string>
+    <string name="source_kw_name">Kuwo Music</string>
 </resources>

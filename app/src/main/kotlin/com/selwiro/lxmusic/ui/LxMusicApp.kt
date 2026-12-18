@@ -38,6 +38,7 @@ import androidx.navigation.compose.rememberNavController
 import com.selwiro.lxmusic.R
 import com.selwiro.lxmusic.ui.components.MiniPlayerBar
 import com.selwiro.lxmusic.ui.navigation.TopLevelDestination
+import com.selwiro.lxmusic.ui.screens.search.SearchScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,7 +93,11 @@ fun LxMusicApp() {
         ) {
             TopLevelDestination.entries.forEach { destination ->
                 composable(route = destination.route) {
-                    PlaceholderScreen(destination = destination)
+                    if (destination == TopLevelDestination.Search) {
+                        SearchScreen()
+                    } else {
+                        PlaceholderScreen(destination = destination)
+                    }
                 }
             }
         }

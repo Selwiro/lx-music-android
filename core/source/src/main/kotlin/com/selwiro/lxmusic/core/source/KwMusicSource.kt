@@ -25,7 +25,7 @@ class KwMusicSource(
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
 ) : MusicSource {
-    override val id: SourceId = KW_SOURCE_ID
+    override val id: SourceId = MusicSources.KW
 
     override suspend fun searchMusic(
         query: String,
@@ -102,7 +102,7 @@ class KwMusicSource(
         val total = root["TOTAL"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
             ?: rawItems.size
         return SearchPage(
-            source = KW_SOURCE_ID,
+            source = MusicSources.KW,
             items = rawItems.map(::parseTrack),
             page = page,
             limit = limit,
@@ -122,7 +122,7 @@ class KwMusicSource(
         val rawDuration = item.string("DURATION")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
         val qualityInfo = item.string("N_MINFO") ?: item.string("MINFO")
         return MusicTrack(
-            id = TrackId(KW_SOURCE_ID, rawId.removePrefix("MUSIC_")),
+            id = TrackId(MusicSources.KW, rawId.removePrefix("MUSIC_")),
             name = name,
             artist = artist,
             albumName = decodeHtmlEntities(item.string("ALBUM")).orEmpty(),
@@ -211,8 +211,6 @@ class KwMusicSource(
             Regex("""level:(\w+),bitrate:(\d+),format:(\w+),size:([\w.]+)""")
         private val SINGER_SEPARATOR_REGEX = Regex("""\s*&\s*""")
         private val HTML_ENTITY_REGEX = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);""")
-        private val KW_SOURCE_ID = SourceId("kw")
-
         fun defaultHttpClient(): OkHttpClient =
             OkHttpClient.Builder()
                 .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)

@@ -1,0 +1,141 @@
+package com.selwiro.lxmusic.feature.search
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.selwiro.lxmusic.core.source.MusicSource
+import com.selwiro.lxmusic.core.source.MusicSources
+import com.selwiro.lxmusic.data.search.MusicSearchRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class SearchViewModel @Inject constructor(
+    private val repository: MusicSearchRepository,
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(SearchUiState())
+    val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
+
+    private var activeJob: Job? = null
+
+    fun onQueryChange(query: String) {
+        activeJob?.cancel()
+        _uiState.value = SearchUiState(query = query)
+    }
+
+    fun search() {
+        val query = _uiState.value.query.trim()
+        if (query.isEmpty()) return
+
+        activeJob?.cancel()
+        _uiState.update {
+            it.copy(
+                items = emptyList(),
+                isLoading = true,
+                isLoadingMore = false,
+                hasSearched = true,
+                errorMessage = null,
+                page = 0,
+                total = 0,
+                hasMore = false,
+            )
+        }
+        activeJob = viewModelScope.launch {
+            try {
+                val result = repository.search(
+                    source = MusicSources.KW,
+                    query = query,
+                    page = 1,
+                    limit = PAGE_SIZE,
+                )
+                _uiState.update { current ->
+                    if (current.query.trim() != query) {
+                        current
+                    } else {
+                        current.copy(
+                            items = result.items.distinctBy { it.id },
+                            isLoading = false,
+                            errorMessage = null,
+                            page = result.page,
+                            total = result.total,
+                            hasMore = result.hasMore,
+                        )
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update { current ->
+                    if (current.query.trim() != query) {
+                        current
+                    } else {
+                        current.copy(
+                            isLoading = false,
+                            errorMessage = error.message ?: "Search failed",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun loadMore() {
+        val state = _uiState.value
+        val query = state.query.trim()
+        if (query.isEmpty() || state.isLoading || state.isLoadingMore || !state.hasMore) return
+
+        activeJob?.cancel()
+        _uiState.update { it.copy(isLoadingMore = true, errorMessage = null) }
+        activeJob = viewModelScope.launch {
+            try {
+                val result = repository.search(
+                    source = MusicSources.KW,
+                    query = query,
+                    page = state.page + 1,
+                    limit = PAGE_SIZE,
+                )
+                _uiState.update { current ->
+                    if (current.query.trim() != query) {
+                        current
+                    } else {
+                        current.copy(
+                            items = (current.items + result.items).distinctBy { it.id },
+                            isLoadingMore = false,
+                            errorMessage = null,
+                            page = result.page,
+                            total = result.total,
+                            hasMore = result.hasMore,
+                        )
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update { current ->
+                    if (current.query.trim() != query) {
+                        current
+                    } else {
+                        current.copy(
+                            isLoadingMore = false,
+                            errorMessage = error.message ?: "Failed to load more",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun retry() {
+        if (_uiState.value.items.isEmpty()) search() else loadMore()
+    }
+
+    companion object {
+        const val PAGE_SIZE = MusicSource.DEFAULT_SEARCH_LIMIT
+    }
+}

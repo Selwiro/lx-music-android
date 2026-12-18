@@ -3,6 +3,10 @@ package com.selwiro.lxmusic.core.source
 @JvmInline
 value class SourceId(val value: String)
 
+object MusicSources {
+    val KW = SourceId("kw")
+}
+
 data class TrackId(
     val source: SourceId,
     val value: String,
