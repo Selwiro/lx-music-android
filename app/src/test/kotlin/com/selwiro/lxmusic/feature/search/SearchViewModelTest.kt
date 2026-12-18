@@ -11,6 +11,7 @@ import com.selwiro.lxmusic.data.playback.PlaybackState
 import com.selwiro.lxmusic.data.playback.TrackPlaybackController
 import com.selwiro.lxmusic.data.playback.TrackPlaybackException
 import com.selwiro.lxmusic.data.search.MusicSearchRepository
+import com.selwiro.lxmusic.data.search.SearchHistoryRepository
 import com.selwiro.lxmusic.util.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,7 @@ class SearchViewModelTest {
 
     private lateinit var repository: FakeSearchRepository
     private lateinit var playbackController: FakeTrackPlaybackController
+    private lateinit var historyRepository: FakeSearchHistoryRepository
     private lateinit var viewModel: SearchViewModel
 
     @Before
@@ -42,7 +44,8 @@ class SearchViewModelTest {
             }
         }
         playbackController = FakeTrackPlaybackController()
-        viewModel = SearchViewModel(repository, playbackController)
+        historyRepository = FakeSearchHistoryRepository()
+        viewModel = SearchViewModel(repository, playbackController, historyRepository)
     }
 
     @Test
@@ -92,7 +95,7 @@ class SearchViewModelTest {
         repository = FakeSearchRepository { _, _, _, _ ->
             throw MusicSourceException("KW search request failed")
         }
-        viewModel = SearchViewModel(repository, playbackController)
+        viewModel = SearchViewModel(repository, playbackController, historyRepository)
 
         viewModel.onQueryChange("周杰伦")
         viewModel.search()
@@ -151,7 +154,7 @@ class SearchViewModelTest {
                 items = listOf(track("1"), track("2"), track("3")),
             )
         }
-        viewModel = SearchViewModel(repository, playbackController)
+        viewModel = SearchViewModel(repository, playbackController, historyRepository)
         viewModel.onQueryChange("周杰伦")
         viewModel.search()
         advanceUntilIdle()
@@ -174,7 +177,7 @@ class SearchViewModelTest {
                 items = listOf(track("1"), track("2"), track("3")),
             )
         }
-        viewModel = SearchViewModel(repository, playbackController)
+        viewModel = SearchViewModel(repository, playbackController, historyRepository)
         viewModel.onQueryChange("周杰伦")
         viewModel.search()
         advanceUntilIdle()
@@ -194,7 +197,7 @@ class SearchViewModelTest {
         repository = FakeSearchRepository { _, _, _, _ ->
             pageOf(page = 1, total = 10, items = listOf(track("1")))
         }
-        viewModel = SearchViewModel(repository, playbackController)
+        viewModel = SearchViewModel(repository, playbackController, historyRepository)
         viewModel.onQueryChange("周杰伦")
         viewModel.search()
         advanceUntilIdle()
@@ -227,6 +230,64 @@ class SearchViewModelTest {
         assertEquals(MusicSources.TX, state.selectedSource)
         assertEquals("晴天", state.query)
         assertFalse(state.hasSearched)
+    }
+
+    @Test
+    fun searchPersistsQueryAndReloadsItIntoHistory() {
+        viewModel.onQueryChange("周杰伦")
+        viewModel.search()
+        advanceUntilIdle()
+
+        assertEquals(listOf("周杰伦"), historyRepository.items)
+        assertEquals(listOf("周杰伦"), viewModel.uiState.value.searchHistory)
+
+        val reloaded = SearchViewModel(repository, playbackController, historyRepository)
+        advanceUntilIdle()
+        assertEquals(listOf("周杰伦"), reloaded.uiState.value.searchHistory)
+    }
+
+    @Test
+    fun clearSearchHistoryClearsStateAndPersistentStore() {
+        viewModel.onQueryChange("晴天")
+        viewModel.search()
+        advanceUntilIdle()
+
+        viewModel.clearSearchHistory()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.searchHistory.isEmpty())
+        assertTrue(historyRepository.items.isEmpty())
+        assertEquals(1, historyRepository.clearCalls)
+    }
+
+    @Test
+    fun sourceSwitchRefreshesHotSearchWords() {
+        repository = FakeSearchRepository { _, _, _, _ ->
+            pageOf(page = 1, total = 0, items = emptyList())
+        }
+        repository.hotSearchProvider = { source ->
+            if (source == MusicSources.KW) listOf("酷我热词") else listOf("酷狗热词")
+        }
+        viewModel = SearchViewModel(repository, playbackController, historyRepository)
+        advanceUntilIdle()
+
+        assertEquals(listOf("酷我热词"), viewModel.uiState.value.hotSearchWords)
+
+        viewModel.onSourceSelected(MusicSources.KG)
+        advanceUntilIdle()
+
+        assertEquals(listOf("酷狗热词"), viewModel.uiState.value.hotSearchWords)
+        assertFalse(viewModel.uiState.value.isLoadingHotSearch)
+    }
+
+    @Test
+    fun hotSearchFailureLeavesNoWordsAndStopsLoading() {
+        repository.hotSearchProvider = { throw MusicSourceException("hot search failed") }
+        viewModel = SearchViewModel(repository, playbackController, historyRepository)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.hotSearchWords.isEmpty())
+        assertFalse(viewModel.uiState.value.isLoadingHotSearch)
     }
 
     @Test
@@ -303,6 +364,7 @@ private class FakeSearchRepository(
     private val handler: suspend (SourceId, String, Int, Int) -> SearchPage,
 ) : MusicSearchRepository {
     val calls = mutableListOf<Call>()
+    var hotSearchProvider: suspend (SourceId) -> List<String> = { emptyList() }
 
     override suspend fun search(
         source: SourceId,
@@ -314,10 +376,33 @@ private class FakeSearchRepository(
         return handler(source, query, page, limit)
     }
 
+    override suspend fun hotSearch(source: SourceId): List<String> = hotSearchProvider(source)
+
     data class Call(
         val source: SourceId,
         val query: String,
         val page: Int,
         val limit: Int,
     )
+}
+
+private class FakeSearchHistoryRepository : SearchHistoryRepository {
+    val items = mutableListOf<String>()
+    var clearCalls = 0
+
+    override suspend fun load(): List<String> = items.toList()
+
+    override suspend fun add(query: String): List<String> {
+        items.removeAll { it.equals(query, ignoreCase = true) }
+        items.add(0, query)
+        while (items.size > 10) {
+            items.removeAt(items.lastIndex)
+        }
+        return items.toList()
+    }
+
+    override suspend fun clear() {
+        clearCalls += 1
+        items.clear()
+    }
 }

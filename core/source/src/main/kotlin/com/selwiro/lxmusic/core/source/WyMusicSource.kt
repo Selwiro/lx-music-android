@@ -9,8 +9,31 @@ import okhttp3.Request
 class WyMusicSource(
     private val httpClient: OkHttpClient = defaultSearchHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
+    private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.WY
+
+    override suspend fun hotSearch(): List<String> {
+        val url = hotSearchBaseUrl.newBuilder()
+            .addQueryParameter("id", "HOT_SEARCH_SONG#@#")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://music.163.com/")
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "WY") as? JsonObject
+            ?: throw MusicSourceException("Malformed WY hot search response")
+        val code = root.intValue("code")
+        if (code != null && code != 200) {
+            throw MusicSourceException("WY hot search failed: code $code")
+        }
+        val groups = root.obj("data")?.array("itemList") ?: return emptyList()
+        val words = groups.objects().mapNotNull { it.text("searchWord") }
+        return words.normalizeHotWords()
+    }
 
     override suspend fun searchMusic(
         query: String,
@@ -80,6 +103,8 @@ class WyMusicSource(
 
     companion object {
         private val DEFAULT_BASE_URL = "https://music.163.com/api/search/get/web".toHttpUrl()
+        private val DEFAULT_HOT_SEARCH_BASE_URL =
+            "https://music.163.com/api/search/chart/detail".toHttpUrl()
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }

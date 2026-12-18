@@ -18,8 +18,68 @@ import kotlin.random.Random
 class TxMusicSource(
     private val httpClient: OkHttpClient = defaultSearchHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
+    private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.TX
+
+    override suspend fun hotSearch(): List<String> {
+        val payload = buildJsonObject {
+            put(
+                "comm",
+                buildJsonObject {
+                    put("ct", "19")
+                    put("cv", "1803")
+                    put("guid", "0")
+                    put("patch", "118")
+                    put("psrf_access_token_expiresAt", 0)
+                    put("psrf_qqaccess_token", "")
+                    put("psrf_qqopenid", "")
+                    put("psrf_qqunionid", "")
+                    put("tmeAppID", "qqmusic")
+                    put("tmeLoginType", 0)
+                    put("uin", "0")
+                    put("wid", "0")
+                },
+            )
+            put(
+                "hotkey",
+                buildJsonObject {
+                    put("method", "GetHotkeyForQQMusicPC")
+                    put("module", "tencent_musicsoso_hotkey.HotkeyService")
+                    put(
+                        "param",
+                        buildJsonObject {
+                            put("search_id", "")
+                            put("uin", 0)
+                        },
+                    )
+                },
+            )
+        }.toString()
+        val request = Request.Builder()
+            .url(hotSearchBaseUrl)
+            .header("Referer", "https://y.qq.com/portal/player.html")
+            .header("Accept", "application/json")
+            .header("User-Agent", "Mozilla/5.0")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "TX") as? JsonObject
+            ?: throw MusicSourceException("Malformed TX hot search response")
+        if (root.intValue("code")?.let { it != 0 } == true) {
+            throw MusicSourceException("TX hot search failed: ${root.text("message") ?: "code ${root.text("code")}"}")
+        }
+        val hotkey = root.obj("hotkey") ?: return emptyList()
+        if (hotkey.intValue("code")?.let { it != 0 } == true) {
+            throw MusicSourceException(
+                "TX hot search failed: ${hotkey.text("message") ?: "code ${hotkey.text("code")}"}",
+            )
+        }
+        val words = hotkey.obj("data")?.array("vec_hotkey")
+            ?.objects()
+            ?.mapNotNull { it.text("query") }
+            .orEmpty()
+        return words.normalizeHotWords()
+    }
 
     override suspend fun searchMusic(
         query: String,
@@ -151,6 +211,8 @@ class TxMusicSource(
 
     companion object {
         private val DEFAULT_BASE_URL = "https://u.y.qq.com/cgi-bin/musics.fcg".toHttpUrl()
+        private val DEFAULT_HOT_SEARCH_BASE_URL =
+            "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl()
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
         private const val DEFAULT_USER_AGENT = "QQMusic 14090508(android 12)"
     }

@@ -16,4 +16,7 @@ data class SearchUiState(
     val total: Int = 0,
     val hasMore: Boolean = false,
     val playbackError: String? = null,
+    val searchHistory: List<String> = emptyList(),
+    val hotSearchWords: List<String> = emptyList(),
+    val isLoadingHotSearch: Boolean = false,
 )

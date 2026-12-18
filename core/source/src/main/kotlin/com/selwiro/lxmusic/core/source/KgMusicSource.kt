@@ -9,8 +9,42 @@ import okhttp3.Request
 class KgMusicSource(
     private val httpClient: OkHttpClient = defaultSearchHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
+    private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.KG
+
+    override suspend fun hotSearch(): List<String> {
+        val url = hotSearchBaseUrl.newBuilder()
+            .addQueryParameter("signature", "ee44edb9d7155821412d220bcaf509dd")
+            .addQueryParameter("appid", "1005")
+            .addQueryParameter("clientver", "10026")
+            .addQueryParameter("plat", "0")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("dfid", "1ssiv93oVqMp27cirf2CvoF1")
+            .header("mid", "156798703528610303473757548878786007104")
+            .header("clienttime", (System.currentTimeMillis() / 1000).toString())
+            .header("x-router", "msearch.kugou.com")
+            .header("user-agent", "Android9-AndroidPhone-10020-130-0-searchrecommendprotocol-wifi")
+            .header("kg-rc", "1")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "KG") as? JsonObject
+            ?: throw MusicSourceException("Malformed KG hot search response")
+        val errorCode = root.intValue("errcode")
+        if (errorCode != null && errorCode != 0) {
+            throw MusicSourceException("KG hot search failed: code $errorCode")
+        }
+        val groups = root.obj("data")?.array("list") ?: return emptyList()
+        val words = groups.objects().flatMap { group ->
+            group.array("keywords")?.objects()
+                ?.mapNotNull { it.text("keyword") }
+                .orEmpty()
+        }
+        return words.normalizeHotWords()
+    }
 
     override suspend fun searchMusic(
         query: String,
@@ -97,6 +131,8 @@ class KgMusicSource(
 
     companion object {
         private val DEFAULT_BASE_URL = "https://songsearch.kugou.com/song_search_v2".toHttpUrl()
+        private val DEFAULT_HOT_SEARCH_BASE_URL =
+            "https://gateway.kugou.com/api/v3/search/hot_tab".toHttpUrl()
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
     }

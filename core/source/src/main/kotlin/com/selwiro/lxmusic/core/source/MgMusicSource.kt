@@ -11,8 +11,32 @@ import java.security.MessageDigest
 class MgMusicSource(
     private val httpClient: OkHttpClient = defaultSearchHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
+    private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.MG
+
+    override suspend fun hotSearch(): List<String> {
+        val request = Request.Builder()
+            .url(hotSearchBaseUrl)
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "MG") as? JsonObject
+            ?: throw MusicSourceException("Malformed MG hot search response")
+        val code = root.text("code")
+        if (code != "000000") {
+            throw MusicSourceException("MG hot search failed: ${root.text("info") ?: code ?: "unknown error"}")
+        }
+        val groups = root.obj("data")?.array("hotwords") ?: return emptyList()
+        val words = groups.objects().flatMap { group ->
+            group.array("hotwordList")?.objects()
+                ?.filter { it.text("resourceType") == "song" }
+                ?.mapNotNull { it.text("word") }
+                .orEmpty()
+        }
+        return words.normalizeHotWords()
+    }
 
     override suspend fun searchMusic(
         query: String,
@@ -117,6 +141,8 @@ class MgMusicSource(
     companion object {
         private val DEFAULT_BASE_URL =
             "https://jadeite.migu.cn/music_search/v3/search/searchAll".toHttpUrl()
+        private val DEFAULT_HOT_SEARCH_BASE_URL =
+            "https://jadeite.migu.cn/music_search/v3/search/hotword".toHttpUrl()
         private const val DEVICE_ID = "963B7AA0D21511ED807EE5846EC87D20"
         private const val SIGNATURE_MD5 = "6cdc72a439cef99a3418d2a78aa28c73"
         private const val SIGNATURE_SUFFIX = "yyapp2d16148780a1dcc7408e06336b98cfd50"

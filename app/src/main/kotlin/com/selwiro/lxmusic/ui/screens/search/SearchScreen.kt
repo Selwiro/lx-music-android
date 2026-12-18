@@ -93,6 +93,7 @@ fun SearchScreen(
         onPlayAll = viewModel::playAll,
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
+        onClearHistory = viewModel::clearSearchHistory,
         onTrackClick = viewModel::play,
         modifier = modifier,
     )
@@ -107,6 +108,7 @@ private fun SearchContent(
     onPlayAll: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
+    onClearHistory: () -> Unit,
     onTrackClick: (MusicTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -246,7 +248,11 @@ private fun SearchContent(
             !state.hasSearched -> {
                 SearchLanding(
                     suggestions = suggestions,
+                    history = state.searchHistory,
+                    hotSearchWords = state.hotSearchWords,
+                    isLoadingHotSearch = state.isLoadingHotSearch,
                     onSuggestionClick = handleSuggestion,
+                    onClearHistory = onClearHistory,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -254,7 +260,11 @@ private fun SearchContent(
             state.items.isEmpty() -> {
                 SearchLanding(
                     suggestions = suggestions,
+                    history = state.searchHistory,
+                    hotSearchWords = state.hotSearchWords,
+                    isLoadingHotSearch = state.isLoadingHotSearch,
                     onSuggestionClick = handleSuggestion,
+                    onClearHistory = onClearHistory,
                     empty = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -278,7 +288,11 @@ private fun SearchContent(
 @Composable
 private fun SearchLanding(
     suggestions: List<String>,
+    history: List<String>,
+    hotSearchWords: List<String>,
+    isLoadingHotSearch: Boolean,
     onSuggestionClick: (String) -> Unit,
+    onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
     empty: Boolean = false,
 ) {
@@ -374,28 +388,83 @@ private fun SearchLanding(
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = stringResource(R.string.search_try_these),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+        if (history.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_history_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onClearHistory,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text(text = stringResource(R.string.search_history_clear))
+                    }
+                }
+                SuggestionRow(
+                    suggestions = history,
+                    onSuggestionClick = onSuggestionClick,
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                suggestions.forEach { suggestion ->
-                    SuggestionChip(
-                        onClick = { onSuggestionClick(suggestion) },
-                        label = { Text(text = suggestion) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            labelColor = MaterialTheme.colorScheme.onSurface,
-                        ),
+                Text(
+                    text = stringResource(
+                        if (hotSearchWords.isNotEmpty()) {
+                            R.string.search_hot_title
+                        } else {
+                            R.string.search_try_these
+                        },
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isLoadingHotSearch) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
                     )
                 }
             }
+            SuggestionRow(
+                suggestions = if (hotSearchWords.isNotEmpty()) hotSearchWords else suggestions,
+                onSuggestionClick = onSuggestionClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SuggestionRow(
+    suggestions: List<String>,
+    onSuggestionClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        suggestions.forEach { suggestion ->
+            SuggestionChip(
+                onClick = { onSuggestionClick(suggestion) },
+                label = { Text(text = suggestion) },
+                shape = RoundedCornerShape(18.dp),
+                colors = SuggestionChipDefaults.suggestionChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
         }
     }
 }

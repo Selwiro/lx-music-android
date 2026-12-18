@@ -8,6 +8,7 @@ import com.selwiro.lxmusic.core.source.MusicTrack
 import com.selwiro.lxmusic.core.source.SourceId
 import com.selwiro.lxmusic.data.playback.TrackPlaybackController
 import com.selwiro.lxmusic.data.search.MusicSearchRepository
+import com.selwiro.lxmusic.data.search.SearchHistoryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -16,25 +17,45 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: MusicSearchRepository,
     private val playbackController: TrackPlaybackController,
+    private val historyRepository: SearchHistoryRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     private var activeJob: Job? = null
     private var playJob: Job? = null
+    private var hotSearchJob: Job? = null
+    private val historyMutex = Mutex()
+
+    init {
+        loadSearchHistory()
+        loadHotSearch()
+    }
 
     fun onQueryChange(query: String) {
         activeJob?.cancel()
-        _uiState.value = SearchUiState(
-            query = query,
-            selectedSource = _uiState.value.selectedSource,
-        )
+        _uiState.update {
+            it.copy(
+                query = query,
+                items = emptyList(),
+                isLoading = false,
+                isLoadingMore = false,
+                hasSearched = false,
+                errorMessage = null,
+                playbackError = null,
+                page = 0,
+                total = 0,
+                hasMore = false,
+            )
+        }
     }
 
     fun onSourceSelected(source: SourceId) {
@@ -55,6 +76,7 @@ class SearchViewModel @Inject constructor(
                 hasMore = false,
             )
         }
+        loadHotSearch()
         if (current.query.isNotBlank()) search()
     }
 
@@ -63,6 +85,7 @@ class SearchViewModel @Inject constructor(
         val source = _uiState.value.selectedSource
         if (query.isEmpty()) return
 
+        rememberQuery(query)
         activeJob?.cancel()
         _uiState.update {
             it.copy(
@@ -189,6 +212,80 @@ class SearchViewModel @Inject constructor(
     fun playAll() {
         val firstTrack = _uiState.value.items.firstOrNull() ?: return
         play(firstTrack)
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch {
+            try {
+                historyMutex.withLock { historyRepository.clear() }
+                _uiState.update { it.copy(searchHistory = emptyList()) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Failed to clear search history", error)
+            }
+        }
+    }
+
+    private fun loadSearchHistory() {
+        viewModelScope.launch {
+            try {
+                val history = historyMutex.withLock { historyRepository.load() }
+                _uiState.update { it.copy(searchHistory = history) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Failed to load search history", error)
+            }
+        }
+    }
+
+    private fun rememberQuery(query: String) {
+        viewModelScope.launch {
+            try {
+                val history = historyMutex.withLock { historyRepository.add(query) }
+                _uiState.update { it.copy(searchHistory = history) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Failed to persist search query", error)
+            }
+        }
+    }
+
+    private fun loadHotSearch() {
+        hotSearchJob?.cancel()
+        val source = _uiState.value.selectedSource
+        _uiState.update { it.copy(hotSearchWords = emptyList(), isLoadingHotSearch = true) }
+        hotSearchJob = viewModelScope.launch {
+            try {
+                val words = repository.hotSearch(source)
+                _uiState.update { current ->
+                    if (current.selectedSource != source) {
+                        current
+                    } else {
+                        current.copy(
+                            hotSearchWords = words,
+                            isLoadingHotSearch = false,
+                        )
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Hot search failed for ${source.value}", error)
+                _uiState.update { current ->
+                    if (current.selectedSource != source) {
+                        current
+                    } else {
+                        current.copy(
+                            hotSearchWords = emptyList(),
+                            isLoadingHotSearch = false,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     companion object {

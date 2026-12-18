@@ -7,6 +7,8 @@ import com.selwiro.lxmusic.core.source.TxMusicSource
 import com.selwiro.lxmusic.core.source.WyMusicSource
 import com.selwiro.lxmusic.data.search.DefaultMusicSearchRepository
 import com.selwiro.lxmusic.data.search.MusicSearchRepository
+import com.selwiro.lxmusic.data.search.SearchHistoryRepository
+import com.selwiro.lxmusic.data.search.SharedPreferencesSearchHistoryRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -22,6 +24,12 @@ abstract class SearchModule {
     abstract fun bindMusicSearchRepository(
         implementation: DefaultMusicSearchRepository,
     ): MusicSearchRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSearchHistoryRepository(
+        implementation: SharedPreferencesSearchHistoryRepository,
+    ): SearchHistoryRepository
 
     companion object {
         @Provides

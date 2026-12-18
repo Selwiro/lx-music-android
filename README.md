@@ -10,6 +10,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 当前完成 **M1 第一迭代（M1.1）**：KW 搜索、自定义源管理、搜索曲目经自定义源解析 URL 并用 Media3 播放单曲，以及基础播放页。
 - **M1.2 第一切片**已实现：从搜索结果建立播放队列、自动下一首、上一首/下一首、单曲循环/列表循环/顺序播放、随机播放和队列页。
 - **M1.2 搜索扩展（T013）**已实现：KW/KG/TX/WY/MG 五个平台的原生搜索适配器、搜索结果来源切换、分页搜索，以及与来源相关的曲目元数据传递。
+- **M1.2 搜索历史与热门搜索（T014）**已实现：KW/KG/TX/WY/MG 原生热搜词接口、当前平台热门搜索、持久化搜索历史、去重/上限/清空和静态建议回退。
 - **界面视觉重构（T012）**已完成：跟随系统明暗的自定义 Material 3 配色、氛围渐变背景、封面式渐变占位图、悬浮迷你播放条、沉浸式播放页、真实播放进度与队列/搜索/我的/音源页面统一视觉。
 - M1.2 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
@@ -17,8 +18,9 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 ### 已实现
 
 - 4 个 Material 3 顶层入口：搜索、歌单、排行榜、我的；歌单/排行榜使用同一套“即将上线”视觉。
-- 五平台搜索 UI：KW、KG、TX、WY、MG 来源 chips、大标题与氛围背景、建议关键词、输入与 IME 搜索、加载/错误/空状态、带封面式占位图的结果卡片、“播放全部”、分页“加载更多”；来源名称和结果总数随平台更新。
-- 多平台搜索适配器：`core:source` 提供 KW/KG/TX/WY/MG 的独立原生适配器；TX 发送当前 `zzc` 签名请求，MG 发送带 MD5 签名的移动端请求，WY 使用公开搜索端点，搜索结果映射为 `MusicTrack`/`TrackId`。
+- 五平台搜索 UI：KW、KG、TX、WY、MG 来源 chips、大标题与氛围背景、当前平台热搜词、持久化搜索历史、静态建议回退、输入与 IME 搜索、加载/错误/空状态、带封面式占位图的结果卡片、“播放全部”、分页“加载更多”；来源名称和结果总数随平台更新。
+- 多平台搜索适配器：`core:source` 提供 KW/KG/TX/WY/MG 的独立原生适配器；TX 发送当前 `zzc` 签名请求，MG 发送带 MD5 签名的移动端请求，WY 使用公开搜索端点，搜索结果映射为 `MusicTrack`/`TrackId`；各适配器同时提供热搜词接口。
+- 搜索历史与热搜词：`SearchHistoryRepository` 通过 SharedPreferences 保存最近 10 条去重搜索历史，支持清空；`SearchViewModel` 在初始化/切换来源时加载当前平台热搜词、记录搜索词，并在热搜失败时回退到内置建议词。
 - 播放参数来源字段：`MusicTrack.extra` 携带 `hash`、`strMediaMid`、`albumMid`、`songId`、`copyrightId`、`lrcUrl` 等来源字段，并在生成旧版 `musicInfo` 时合并，支持自定义源按平台解析 URL。
 - 自定义源管理：文件选择器导入、粘贴导入、头部注释元数据解析、本地持久化、活动源切换/删除、QuickJS 加载与能力展示、错误重试。
 - 单曲播放链路：搜索结果点击 → 活动自定义源 `musicUrl` → 解析 URL → Media3 `PlaybackService`；无活动源、源不支持、无共同音质、解析/播放错误展示。
@@ -30,7 +32,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 
 ### 尚未实现
 
-- 歌单/排行榜读取、搜索历史与热门搜索、全来源聚合搜索、自建播放列表、本地音乐、歌词、评论、同步、备份导入导出、桌面歌词。
+- 歌单/排行榜读取、全来源聚合搜索、自建播放列表、本地音乐、歌词、评论、同步、备份导入导出、桌面歌词。
 - 单独的“加入当前队列/下一首播放”入口；跨源回退、URL 缓存、音质设置、定时、倍速、完整设置 UI。
 - 系统媒体通知/蓝牙媒体按键与应用队列的上一首/下一首联动（当前由应用内 UI 控制）。
 - 真实第三方自定义源脚本的全量兼容回归，以及 `formData`、`binary` 等脚本桥能力。
@@ -76,7 +78,7 @@ Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 
 当前测试规模（2026-12-18）：
 
-- app 单元测试 35 个通过；core:source 固定测试 9 个通过，另有 5 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，其中 KW/KG/TX/WY/MG 均通过）。
+- app 单元测试 39 个通过；core:source 固定测试 14 个通过，另有 10 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，搜索与热搜的 KW/KG/TX/WY/MG 检查均通过）。
 - app 仪器测试 5 个通过；core:script 仪器测试 3 个通过。
 - 仪器测试平台：Android 14（API 34）arm64 模拟器。
 
@@ -88,7 +90,7 @@ CI 配置见 [`.github/workflows/android.yml`](.github/workflows/android.yml)。
 app/                              原生 Android 应用
   src/main/kotlin/com/selwiro/lxmusic/
     MainActivity.kt / LxMusicApplication.kt
-    data/search/                  搜索仓库（KW/KG/TX/WY/MG 路由）
+    data/search/                  搜索仓库、平台路由与搜索历史持久化
     data/source/                  自定义源脚本解析、文件存储、QuickJS 加载仓库
     data/playback/                曲目→脚本参数映射、播放队列、MediaController 播放控制
     feature/search/               搜索 ViewModel / UiState
@@ -130,7 +132,18 @@ legacy-rn/                        旧 React Native 源码归档，不参与构�
   - 搜索页显示五个来源 chips；选择 KG 后点击建议词，结果摘要为“酷狗音乐 · 共 480 首”，再依次切到 TX/WY/MG，摘要分别变为“QQ 音乐 · 共 997 首”“网易云音乐 · 共 276 首”“咪咕音乐 · 共 174 首”。
   - 切入 MG 结果后点击首曲，迷你播放条显示曲目，`dumpsys media_session` 状态为 `PLAYING(3)`；播放使用只存在于临时目录和设备缓存的测试脚本，不进入仓库、APK 或测试资产。
   - 搜索结果同时出现 24bit/FLAC/320K/128K 四个音质徽章时，使用 FlowRow 自动换行；当前深色模拟器中四项徽章可在卡片内完整显示，不再逐字竖排。
-- 当前限制：TX 的签名搜索协议依赖上游非公开接口；WY 搜索结果的音质是通用占位；搜索历史、热门搜索、全来源聚合、歌单/排行榜等 M1.2 其他项尚未实现。
+- T013 时点限制：TX 的签名搜索协议依赖上游非公开接口；WY 搜索结果的音质是通用占位；搜索历史、热门搜索、全来源聚合、歌单/排行榜等当时尚未实现（其中搜索历史与热门搜索已由 T014 完成）。
+
+### 搜索历史与热门搜索验证（T014）
+
+- 自动检查：`./gradlew testDebugUnitTest lintDebug assembleDebug :core:script:connectedDebugAndroidTest :app:connectedDebugAndroidTest` 通过；app 单元测试 39 个、core:source 固定测试 14 个、app 仪器测试 5 个、core:script 仪器测试 3 个通过；lint 0 error、13 warning。
+- 可选真实网络检查：`LX_LIVE_SOURCE_CHECK=1 ./gradlew :core:source:testDebugUnitTest --tests 'com.selwiro.lxmusic.core.source.PlatformHotSearchLiveTest'` 中 KW/KG/TX/WY/MG 五个平台热搜均返回词条。
+- 手动模拟器验证（Android 14，arm64，深色）：
+  - 冷启动后落地页由原静态建议切换为 KW 真实热搜（白日梦醒/恋火的飞蛾/纷飞的记忆），标题显示“热门搜索”。
+  - 点击热搜“白日梦醒”触发搜索并进入结果页；清空输入后页面出现“搜索历史 / 清空”和“白日梦醒”历史 chip，同时保留当前热搜。
+  - 强制停止并重启应用后历史仍存在；点击“清空”后历史区消失，再次重启确认未恢复。
+  - 切换到 KG 来源后，热搜更新为 KG 词条（人生棋子/一眼万年等）。
+- 未手动模拟断网场景；`SearchViewModelTest` 覆盖热搜请求失败后词条为空、加载状态停止，UI 会回退到内置建议词。
 
 ## M1.1 验证
 

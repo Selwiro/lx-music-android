@@ -19,6 +19,8 @@ interface MusicSearchRepository {
         page: Int,
         limit: Int,
     ): SearchPage
+
+    suspend fun hotSearch(source: SourceId): List<String> = emptyList()
 }
 
 @Singleton
@@ -41,5 +43,14 @@ class DefaultMusicSearchRepository @Inject constructor(
         MusicSources.WY -> wyMusicSource.searchMusic(query, page, limit)
         MusicSources.MG -> mgMusicSource.searchMusic(query, page, limit)
         else -> throw MusicSourceException("Unsupported search source: ${source.value}")
+    }
+
+    override suspend fun hotSearch(source: SourceId): List<String> = when (source) {
+        MusicSources.KW -> kwMusicSource.hotSearch()
+        MusicSources.KG -> kgMusicSource.hotSearch()
+        MusicSources.TX -> txMusicSource.hotSearch()
+        MusicSources.WY -> wyMusicSource.hotSearch()
+        MusicSources.MG -> mgMusicSource.hotSearch()
+        else -> emptyList()
     }
 }

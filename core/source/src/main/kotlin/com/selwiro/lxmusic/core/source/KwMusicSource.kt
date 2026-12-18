@@ -26,8 +26,39 @@ import kotlin.coroutines.resumeWithException
 class KwMusicSource(
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
+    private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.KW
+
+    override suspend fun hotSearch(): List<String> {
+        val url = hotSearchBaseUrl.newBuilder()
+            .addQueryParameter("prod", "kwplayer_ar_9.3.0.1")
+            .addQueryParameter("corp", "kuwo")
+            .addQueryParameter("newver", "2")
+            .addQueryParameter("vipver", "9.3.0.1")
+            .addQueryParameter("source", "kwplayer_ar_9.3.0.1_40.apk")
+            .addQueryParameter("p2p", "1")
+            .addQueryParameter("notrace", "0")
+            .addQueryParameter("uid", "0")
+            .addQueryParameter("plat", "kwplayer_ar")
+            .addQueryParameter("rformat", "json")
+            .addQueryParameter("encoding", "utf8")
+            .addQueryParameter("tabid", "1")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 9;)")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "KW") as? JsonObject
+            ?: throw MusicSourceException("Malformed KW hot search response")
+        if (root.text("status") != "ok") {
+            throw MusicSourceException("KW hot search failed: ${root.text("status") ?: "unknown status"}")
+        }
+        val words = root.array("tagvalue")?.objects()?.mapNotNull { it.text("key") }.orEmpty()
+        return words.normalizeHotWords()
+    }
 
     override suspend fun searchMusic(
         query: String,
@@ -209,6 +240,7 @@ class KwMusicSource(
 
     companion object {
         private val DEFAULT_BASE_URL = "https://search.kuwo.cn/r.s".toHttpUrl()
+        private val DEFAULT_HOT_SEARCH_BASE_URL = "https://hotword.kuwo.cn/hotword.s".toHttpUrl()
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
         private val QUALITY_ENTRY_REGEX =

@@ -57,9 +57,12 @@ interface MusicSource {
         limit: Int = DEFAULT_SEARCH_LIMIT,
     ): SearchPage
 
+    suspend fun hotSearch(): List<String> = emptyList()
+
     companion object {
         const val DEFAULT_SEARCH_LIMIT = 30
         const val MAX_SEARCH_LIMIT = 100
+        const val DEFAULT_HOT_SEARCH_LIMIT = 12
     }
 }
 

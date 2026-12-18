@@ -121,6 +121,15 @@ internal fun singerNames(array: JsonArray?): String =
         }
     }?.filter { it.isNotBlank() }?.joinToString(separator = "、").orEmpty()
 
+internal fun Iterable<String?>.normalizeHotWords(
+    limit: Int = MusicSource.DEFAULT_HOT_SEARCH_LIMIT,
+): List<String> =
+    mapNotNull { it }
+        .map { decodeSearchEntities(it).trim() }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .take(limit)
+
 internal fun decodeSearchEntities(value: String?): String {
     if (value == null || !value.contains('&')) return value.orEmpty()
     return HTML_ENTITY_REGEX.replace(value) { match ->

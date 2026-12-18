@@ -63,6 +63,9 @@
     <string name="queue_position">第 %1$d 首 / 共 %2$d 首</string>
     <string name="search_screen_subtitle">探索你的下一首循環</string>
     <string name="search_try_these">試試這些</string>
+    <string name="search_history_title">搜尋歷史</string>
+    <string name="search_history_clear">清空</string>
+    <string name="search_hot_title">熱門搜尋</string>
     <string name="search_landing_title">讓音樂填滿此刻</string>
     <string name="search_landing_subtitle">搜尋歌曲、歌手或專輯，找到此刻想聽的那一首。</string>
     <string name="search_play_all">播放全部</string>
