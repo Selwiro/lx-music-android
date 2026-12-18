@@ -22,6 +22,7 @@ class TxMusicSource(
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
     private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
     private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
+    private val lyricsBaseUrl: HttpUrl = DEFAULT_LYRICS_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.TX
 
@@ -263,6 +264,35 @@ class TxMusicSource(
         )
     }
 
+    override suspend fun lyrics(track: MusicTrack): Lyrics {
+        val url = lyricsBaseUrl.newBuilder()
+            .addQueryParameter("songmid", track.id.value)
+            .addQueryParameter("g_tk", "5381")
+            .addQueryParameter("loginUin", "0")
+            .addQueryParameter("hostUin", "0")
+            .addQueryParameter("format", "json")
+            .addQueryParameter("inCharset", "utf8")
+            .addQueryParameter("outCharset", "utf-8")
+            .addQueryParameter("platform", "yqq")
+            .addQueryParameter("nobase64", "1")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://y.qq.com/portal/player.html")
+            .header("User-Agent", "Mozilla/5.0")
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "TX", "lyrics") as? JsonObject
+            ?: throw MusicSourceException("Malformed TX lyrics response")
+        val code = root.intValue("code")
+        if (code != null && code != 0) {
+            throw MusicSourceException("TX lyrics failed: code $code")
+        }
+        val lyric = root.text("lyric")?.takeIf { it.isNotBlank() } ?: return Lyrics.Empty
+        val translation = root.text("trans")?.takeIf { it.isNotBlank() }
+        return LrcParser.parse(lyric, translation)
+    }
+
     override suspend fun searchMusic(
         query: String,
         page: Int,
@@ -399,6 +429,8 @@ class TxMusicSource(
         private val DEFAULT_PLAYLIST_LIST_BASE_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl()
         private val DEFAULT_PLAYLIST_DETAIL_BASE_URL =
             "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg".toHttpUrl()
+        private val DEFAULT_LYRICS_BASE_URL =
+            "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg".toHttpUrl()
         private val CHARTS = listOf(
             MusicChart("26", "热歌榜"),
             MusicChart("27", "新歌榜"),

@@ -75,6 +75,8 @@ interface MusicSource {
         limit: Int = DEFAULT_PLAYLIST_SONG_LIMIT,
     ): List<MusicTrack> = emptyList()
 
+    suspend fun lyrics(track: MusicTrack): Lyrics = Lyrics.Empty
+
     companion object {
         const val DEFAULT_SEARCH_LIMIT = 30
         const val MAX_SEARCH_LIMIT = 100

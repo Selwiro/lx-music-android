@@ -84,6 +84,43 @@ internal suspend fun executeSearchJsonRequest(
     }
 }
 
+internal suspend fun executeSearchTextRequest(
+    httpClient: OkHttpClient,
+    request: Request,
+    sourceName: String,
+    requestType: String = "lyrics",
+): String = String(
+    executeSearchBinaryRequest(httpClient, request, sourceName, requestType),
+    Charsets.UTF_8,
+)
+
+internal suspend fun executeSearchBinaryRequest(
+    httpClient: OkHttpClient,
+    request: Request,
+    sourceName: String,
+    requestType: String = "lyrics",
+): ByteArray {
+    val response = try {
+        httpClient.newCall(request).awaitSearchResponse()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: IOException) {
+        throw MusicSourceException("$sourceName $requestType request failed", error)
+    }
+    return withContext(Dispatchers.IO) {
+        response.use { httpResponse ->
+            if (!httpResponse.isSuccessful) {
+                throw MusicSourceException("$sourceName $requestType returned HTTP ${httpResponse.code}")
+            }
+            try {
+                httpResponse.body.bytes()
+            } catch (error: IOException) {
+                throw MusicSourceException("Failed to read $sourceName $requestType response", error)
+            }
+        }
+    }
+}
+
 private suspend fun Call.awaitSearchResponse(): Response =
     suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { cancel() }

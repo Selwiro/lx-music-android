@@ -57,6 +57,7 @@ import com.selwiro.lxmusic.ui.screens.library.FavoritesScreen
 import com.selwiro.lxmusic.ui.screens.library.RecentScreen
 import com.selwiro.lxmusic.ui.screens.library.UserPlaylistsScreen
 import com.selwiro.lxmusic.ui.screens.leaderboard.LeaderboardScreen
+import com.selwiro.lxmusic.ui.screens.lyrics.LyricsScreen
 import com.selwiro.lxmusic.ui.screens.player.PlayerScreen
 import com.selwiro.lxmusic.ui.screens.player.QueueScreen
 import com.selwiro.lxmusic.ui.screens.search.SearchScreen
@@ -68,6 +69,7 @@ import com.selwiro.lxmusic.ui.theme.AppBackground
 private const val CUSTOM_SOURCES_ROUTE = "custom_sources"
 private const val SETTINGS_ROUTE = "settings"
 private const val PLAYER_ROUTE = "player"
+private const val LYRICS_ROUTE = "player/lyrics"
 private const val QUEUE_ROUTE = "queue"
 private const val FAVORITES_ROUTE = "library/favorites"
 private const val RECENT_ROUTE = "library/recent"
@@ -84,12 +86,15 @@ fun LxMusicApp() {
     val isTopLevel = currentDestination != null
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
-    val showTopBar = currentDestination == null && currentRoute != PLAYER_ROUTE
+    val showTopBar = currentDestination == null &&
+        currentRoute != PLAYER_ROUTE &&
+        currentRoute != LYRICS_ROUTE
     val titleRes = when (currentRoute) {
         CUSTOM_SOURCES_ROUTE -> R.string.custom_sources_title
         SETTINGS_ROUTE -> R.string.settings_title
         QUEUE_ROUTE -> R.string.queue_title
         PLAYER_ROUTE -> R.string.player_title
+        LYRICS_ROUTE -> R.string.lyrics_title
         FAVORITES_ROUTE -> R.string.mine_feature_favorites
         RECENT_ROUTE -> R.string.mine_feature_recent
         PLAYLISTS_ROUTE -> R.string.mine_feature_playlists
@@ -265,7 +270,15 @@ fun LxMusicApp() {
                                 launchSingleTop = true
                             }
                         },
+                        onOpenLyrics = {
+                            navController.navigate(LYRICS_ROUTE) {
+                                launchSingleTop = true
+                            }
+                        },
                     )
+                }
+                composable(route = LYRICS_ROUTE) {
+                    LyricsScreen(onBack = { navController.navigateUp() })
                 }
                 composable(route = QUEUE_ROUTE) {
                     QueueScreen(

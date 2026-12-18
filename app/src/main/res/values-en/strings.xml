@@ -45,6 +45,10 @@
     <string name="custom_sources_delete_message">This removes "%1$s" and its script permanently.</string>
     <string name="custom_sources_unnamed">Unnamed custom source</string>
     <string name="player_title">Now playing</string>
+    <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_loading">Loading lyrics…</string>
+    <string name="lyrics_empty">No lyrics available</string>
+    <string name="lyrics_error">Could not load lyrics</string>
     <string name="player_no_track">Nothing playing</string>
     <string name="player_play">Play</string>
     <string name="player_pause">Pause</string>

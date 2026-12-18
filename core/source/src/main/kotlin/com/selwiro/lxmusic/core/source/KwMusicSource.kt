@@ -18,6 +18,9 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.ByteString.Companion.decodeBase64
+import java.io.ByteArrayOutputStream
+import java.util.zip.Inflater
 import okhttp3.Response
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -30,6 +33,7 @@ class KwMusicSource(
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
     private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
     private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
+    private val lyricsBaseUrl: HttpUrl = DEFAULT_LYRICS_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.KW
 
@@ -172,6 +176,69 @@ class KwMusicSource(
                 qualities = CHART_QUALITIES,
             )
         }.orEmpty()
+    }
+
+    override suspend fun lyrics(track: MusicTrack): Lyrics {
+        val url = lyricsBaseUrl.newBuilder()
+            .addQueryParameter("f", "web")
+            .addQueryParameter("type", "lyric")
+            .addQueryParameter("lrcx", "0")
+            .addQueryParameter("rid", track.id.value)
+            .addQueryParameter("encode", "utf8")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "*/*")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val body = executeSearchBinaryRequest(httpClient, request, "KW", "lyrics")
+        val text = decodeKwLyrics(body)
+        return LrcParser.parse(text)
+    }
+
+    private fun decodeKwLyrics(bytes: ByteArray): String {
+        if (bytes.isEmpty()) return ""
+        val header = bytes.copyOfRange(0, minOf(bytes.size, 64))
+            .toString(Charsets.ISO_8859_1)
+        val separator = header.indexOf("\r\n\r\n")
+        val payload = if (separator >= 0) {
+            bytes.copyOfRange(separator + 4, bytes.size)
+        } else {
+            bytes
+        }
+        return try {
+            val inflated = inflate(payload)
+            val encoded = inflated.toString(Charsets.UTF_8)
+                .filterNot { it.isWhitespace() }
+            val encrypted = encoded.decodeBase64()?.toByteArray()
+                ?: return inflated.toString(Charsets.UTF_8)
+            ByteArray(encrypted.size) { index ->
+                (encrypted[index].toInt() xor LYRIC_KEY[index % LYRIC_KEY.size].toInt()).toByte()
+            }.toString(Charsets.UTF_8)
+        } catch (error: Exception) {
+            payload.toString(Charsets.UTF_8)
+        }
+    }
+
+    private fun inflate(data: ByteArray): ByteArray {
+        val inflater = Inflater()
+        inflater.setInput(data)
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(4096)
+        try {
+            while (!inflater.finished()) {
+                val count = inflater.inflate(buffer)
+                if (count > 0) {
+                    output.write(buffer, 0, count)
+                } else if (inflater.needsInput() || inflater.needsDictionary()) {
+                    break
+                }
+            }
+        } finally {
+            inflater.end()
+        }
+        return output.toByteArray()
     }
 
     private fun formatChartArtist(value: String?): String =
@@ -364,6 +431,8 @@ class KwMusicSource(
         private val DEFAULT_PLAYLIST_LIST_BASE_URL =
             "https://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList".toHttpUrl()
         private val DEFAULT_PLAYLIST_DETAIL_BASE_URL = "https://nplserver.kuwo.cn/pl.svc".toHttpUrl()
+        private val DEFAULT_LYRICS_BASE_URL = "https://mlyric.kuwo.cn/mobi.s".toHttpUrl()
+        private val LYRIC_KEY = "yeelion".toByteArray(Charsets.UTF_8)
         private val CHARTS = listOf(
             MusicChart("93", "飙升榜"),
             MusicChart("16", "热歌榜"),

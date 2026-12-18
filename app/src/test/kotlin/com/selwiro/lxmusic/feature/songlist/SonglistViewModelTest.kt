@@ -1,6 +1,7 @@
 package com.selwiro.lxmusic.feature.songlist
 
 import com.selwiro.lxmusic.core.source.AudioQuality
+import com.selwiro.lxmusic.core.source.Lyrics
 import com.selwiro.lxmusic.core.source.MusicChart
 import com.selwiro.lxmusic.core.source.MusicPlaylist
 import com.selwiro.lxmusic.core.source.MusicSourceException
@@ -193,6 +194,8 @@ private class FakeSonglistCatalogRepository(
             )
         }
     }
+
+    override suspend fun lyrics(track: MusicTrack): Lyrics = Lyrics.Empty
 }
 
 private class FakeSonglistPlaybackController : TrackPlaybackController {

@@ -13,6 +13,7 @@ class WyMusicSource(
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
     private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
     private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
+    private val lyricsBaseUrl: HttpUrl = DEFAULT_LYRICS_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.WY
 
@@ -131,6 +132,33 @@ class WyMusicSource(
         )
     }
 
+    override suspend fun lyrics(track: MusicTrack): Lyrics {
+        val url = lyricsBaseUrl.newBuilder()
+            .addQueryParameter("id", track.id.value)
+            .addQueryParameter("lv", "-1")
+            .addQueryParameter("kv", "-1")
+            .addQueryParameter("tv", "-1")
+            .addQueryParameter("rv", "-1")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://music.163.com/")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "WY", "lyrics") as? JsonObject
+            ?: throw MusicSourceException("Malformed WY lyrics response")
+        val code = root.intValue("code")
+        if (code != null && code != 200) {
+            throw MusicSourceException("WY lyrics failed: code $code")
+        }
+        val lyric = root.obj("lrc")?.text("lyric")?.takeIf { it.isNotBlank() }
+            ?: return Lyrics.Empty
+        val translation = root.obj("tlyric")?.text("lyric")?.takeIf { it.isNotBlank() }
+        val romanization = root.obj("romalrc")?.text("lyric")?.takeIf { it.isNotBlank() }
+        return LrcParser.parse(lyric, translation, romanization)
+    }
+
     override suspend fun searchMusic(
         query: String,
         page: Int,
@@ -207,6 +235,8 @@ class WyMusicSource(
             "https://music.163.com/api/playlist/list".toHttpUrl()
         private val DEFAULT_PLAYLIST_DETAIL_BASE_URL =
             "https://music.163.com/api/playlist/detail".toHttpUrl()
+        private val DEFAULT_LYRICS_BASE_URL =
+            "https://music.163.com/api/song/lyric".toHttpUrl()
         private val CHARTS = listOf(
             MusicChart("3778678", "热歌榜"),
             MusicChart("3779629", "新歌榜"),

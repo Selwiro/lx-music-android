@@ -5,6 +5,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.ByteString.Companion.decodeBase64
 
 class KgMusicSource(
     private val httpClient: OkHttpClient = defaultSearchHttpClient(),
@@ -13,6 +14,7 @@ class KgMusicSource(
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
     private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
     private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
+    private val lyricsBaseUrl: HttpUrl = DEFAULT_LYRICS_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.KG
 
@@ -147,6 +149,58 @@ class KgMusicSource(
         )
     }
 
+    override suspend fun lyrics(track: MusicTrack): Lyrics {
+        val searchUrl = lyricsBaseUrl.newBuilder()
+            .addPathSegment("search")
+            .addQueryParameter("ver", "1")
+            .addQueryParameter("man", "yes")
+            .addQueryParameter("client", "pc")
+            .addQueryParameter("keyword", track.name)
+            .addQueryParameter("hash", track.extra["hash"].orEmpty())
+            .addQueryParameter("timelength", (track.durationMs / 1000L).coerceAtLeast(0L).toString())
+            .addQueryParameter("lrctxt", "1")
+            .build()
+        val searchRoot = executeSearchJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(searchUrl)
+                .header("KG-RC", "1")
+                .header("KG-THash", "expand_search_manager.cpp:852736169:451")
+                .header("User-Agent", "KuGou2012-9020-ExpandSearchManager")
+                .get()
+                .build(),
+            sourceName = "KG",
+            requestType = "lyrics",
+        ) as? JsonObject ?: throw MusicSourceException("Malformed KG lyrics response")
+        val candidate = searchRoot.array("candidates")?.objects()?.firstOrNull() ?: return Lyrics.Empty
+        val lyricId = candidate.text("id") ?: return Lyrics.Empty
+        val accessKey = candidate.text("accesskey") ?: return Lyrics.Empty
+        val downloadUrl = lyricsBaseUrl.newBuilder()
+            .addPathSegment("download")
+            .addQueryParameter("ver", "1")
+            .addQueryParameter("client", "pc")
+            .addQueryParameter("id", lyricId)
+            .addQueryParameter("accesskey", accessKey)
+            .addQueryParameter("fmt", "lrc")
+            .addQueryParameter("charset", "utf8")
+            .build()
+        val downloadRoot = executeSearchJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(downloadUrl)
+                .header("KG-RC", "1")
+                .header("KG-THash", "expand_search_manager.cpp:852736169:451")
+                .header("User-Agent", "KuGou2012-9020-ExpandSearchManager")
+                .get()
+                .build(),
+            sourceName = "KG",
+            requestType = "lyrics",
+        ) as? JsonObject ?: throw MusicSourceException("Malformed KG lyrics response")
+        val content = downloadRoot.text("content") ?: return Lyrics.Empty
+        val lrcText = content.decodeBase64()?.toByteArray()?.toString(Charsets.UTF_8) ?: content
+        return LrcParser.parse(lrcText)
+    }
+
     override suspend fun searchMusic(
         query: String,
         page: Int,
@@ -238,6 +292,7 @@ class KgMusicSource(
         private val DEFAULT_PLAYLIST_LIST_BASE_URL = "https://m.kugou.com/plist/index".toHttpUrl()
         private val DEFAULT_PLAYLIST_DETAIL_BASE_URL =
             "https://mobiles.kugou.com/api/v5/special/song".toHttpUrl()
+        private val DEFAULT_LYRICS_BASE_URL = "https://lyrics.kugou.com".toHttpUrl()
         private val CHARTS = listOf(
             MusicChart("8888", "TOP500"),
             MusicChart("6666", "飙升榜"),

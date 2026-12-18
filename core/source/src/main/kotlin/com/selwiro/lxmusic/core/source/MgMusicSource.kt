@@ -158,6 +158,30 @@ class MgMusicSource(
         }.orEmpty()
     }
 
+    override suspend fun lyrics(track: MusicTrack): Lyrics {
+        val rawUrl = track.extra["lrcUrl"]?.takeIf { it.isNotBlank() } ?: return Lyrics.Empty
+        val url = try {
+            resolveLyricUrl(rawUrl).toHttpUrl()
+        } catch (error: IllegalArgumentException) {
+            return Lyrics.Empty
+        }
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://m.music.migu.cn/")
+            .header("Accept", "*/*")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val text = executeSearchTextRequest(httpClient, request, "MG", "lyrics")
+        return LrcParser.parse(text)
+    }
+
+    private fun resolveLyricUrl(value: String): String = when {
+        value.startsWith("http://") || value.startsWith("https://") -> value
+        value.startsWith("//") -> "https:$value"
+        else -> "https://d.musicapp.migu.cn$value"
+    }
+
     private fun collectPlaylists(
         element: JsonElement,
         limit: Int,

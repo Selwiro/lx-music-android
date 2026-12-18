@@ -1,6 +1,7 @@
 package com.selwiro.lxmusic.feature.leaderboard
 
 import com.selwiro.lxmusic.core.source.AudioQuality
+import com.selwiro.lxmusic.core.source.Lyrics
 import com.selwiro.lxmusic.core.source.MusicChart
 import com.selwiro.lxmusic.core.source.MusicPlaylist
 import com.selwiro.lxmusic.core.source.MusicSourceException
@@ -161,6 +162,8 @@ private class FakeMusicCatalogRepository(
         playlistId: String,
         limit: Int,
     ): List<MusicTrack> = emptyList()
+
+    override suspend fun lyrics(track: MusicTrack): Lyrics = Lyrics.Empty
 }
 
 private class FakeLeaderboardPlaybackController : TrackPlaybackController {

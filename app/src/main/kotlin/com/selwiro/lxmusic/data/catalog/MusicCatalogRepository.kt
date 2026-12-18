@@ -2,6 +2,7 @@ package com.selwiro.lxmusic.data.catalog
 
 import com.selwiro.lxmusic.core.source.KgMusicSource
 import com.selwiro.lxmusic.core.source.KwMusicSource
+import com.selwiro.lxmusic.core.source.Lyrics
 import com.selwiro.lxmusic.core.source.MgMusicSource
 import com.selwiro.lxmusic.core.source.MusicChart
 import com.selwiro.lxmusic.core.source.MusicPlaylist
@@ -33,6 +34,8 @@ interface MusicCatalogRepository {
         playlistId: String,
         limit: Int = MusicSource.DEFAULT_PLAYLIST_SONG_LIMIT,
     ): List<MusicTrack>
+
+    suspend fun lyrics(track: MusicTrack): Lyrics
 }
 
 @Singleton
@@ -88,5 +91,14 @@ class DefaultMusicCatalogRepository @Inject constructor(
         MusicSources.WY -> wyMusicSource.playlistSongs(playlistId, limit)
         MusicSources.MG -> mgMusicSource.playlistSongs(playlistId, limit)
         else -> emptyList()
+    }
+
+    override suspend fun lyrics(track: MusicTrack): Lyrics = when (track.id.source) {
+        MusicSources.KW -> kwMusicSource.lyrics(track)
+        MusicSources.KG -> kgMusicSource.lyrics(track)
+        MusicSources.TX -> txMusicSource.lyrics(track)
+        MusicSources.WY -> wyMusicSource.lyrics(track)
+        MusicSources.MG -> mgMusicSource.lyrics(track)
+        else -> Lyrics.Empty
     }
 }
