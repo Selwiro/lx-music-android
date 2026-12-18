@@ -66,12 +66,25 @@ interface MusicSource {
         limit: Int = DEFAULT_CHART_LIMIT,
     ): List<MusicTrack> = emptyList()
 
+    suspend fun recommendedPlaylists(
+        limit: Int = DEFAULT_PLAYLIST_LIMIT,
+    ): List<MusicPlaylist> = emptyList()
+
+    suspend fun playlistSongs(
+        playlistId: String,
+        limit: Int = DEFAULT_PLAYLIST_SONG_LIMIT,
+    ): List<MusicTrack> = emptyList()
+
     companion object {
         const val DEFAULT_SEARCH_LIMIT = 30
         const val MAX_SEARCH_LIMIT = 100
         const val DEFAULT_HOT_SEARCH_LIMIT = 12
         const val DEFAULT_CHART_LIMIT = 50
         const val MAX_CHART_LIMIT = 100
+        const val DEFAULT_PLAYLIST_LIMIT = 20
+        const val MAX_PLAYLIST_LIMIT = 50
+        const val DEFAULT_PLAYLIST_SONG_LIMIT = 100
+        const val MAX_PLAYLIST_SONG_LIMIT = 200
     }
 }
 

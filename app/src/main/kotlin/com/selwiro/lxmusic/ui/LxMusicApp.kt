@@ -58,6 +58,7 @@ import com.selwiro.lxmusic.ui.screens.player.PlayerScreen
 import com.selwiro.lxmusic.ui.screens.player.QueueScreen
 import com.selwiro.lxmusic.ui.screens.search.SearchScreen
 import com.selwiro.lxmusic.ui.screens.settings.SettingsScreen
+import com.selwiro.lxmusic.ui.screens.songlist.SonglistScreen
 import com.selwiro.lxmusic.ui.screens.source.CustomSourcesScreen
 import com.selwiro.lxmusic.ui.theme.AppBackground
 
@@ -200,6 +201,7 @@ fun LxMusicApp() {
                                 },
                             )
                             TopLevelDestination.Leaderboard -> LeaderboardScreen()
+                            TopLevelDestination.Songlist -> SonglistScreen()
                             else -> PlaceholderScreen(destination = destination)
                         }
                     }

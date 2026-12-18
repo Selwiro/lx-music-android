@@ -11,6 +11,8 @@ class KgMusicSource(
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
     private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
+    private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
+    private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.KG
 
@@ -75,25 +77,74 @@ class KgMusicSource(
             throw MusicSourceException("KG chart failed: code $errorCode")
         }
         return root.obj("data")?.array("info")?.objects()?.take(safeLimit)?.mapNotNull { raw ->
-            val songId = raw.text("audio_id") ?: raw.text("album_audio_id") ?: return@mapNotNull null
-            val hash = raw.text("hash")
-            MusicTrack(
-                id = TrackId(id, songId),
-                name = decodeSearchEntities(raw.text("songname")),
-                artist = raw.array("authors")
-                    ?.objects()
-                    ?.mapNotNull { it.text("author_name") }
-                    ?.filter { it.isNotBlank() }
-                    ?.joinToString("、")
-                    .orEmpty(),
-                albumName = decodeSearchEntities(raw.text("remark")),
-                albumId = raw.text("album_id"),
-                durationMs = (raw.longValue("duration") ?: 0L).coerceAtLeast(0L) * 1000L,
-                coverUrl = null,
-                qualities = CHART_QUALITIES,
-                extra = hash?.takeIf { it.isNotBlank() }?.let { mapOf("hash" to it) } ?: emptyMap(),
+            raw.toStoreTrack()
+        }.orEmpty()
+    }
+
+    override suspend fun recommendedPlaylists(limit: Int): List<MusicPlaylist> {
+        val safeLimit = normalizePlaylistLimit(limit)
+        val url = playlistListBaseUrl.newBuilder()
+            .addQueryParameter("json", "true")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "KG", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed KG playlist response")
+        return root.obj("plist")?.obj("list")?.array("info")?.objects()?.take(safeLimit)?.mapNotNull { raw ->
+            val playlistId = raw.text("specialid") ?: return@mapNotNull null
+            MusicPlaylist(
+                id = playlistId,
+                name = decodeSearchEntities(raw.text("specialname")),
+                author = decodeSearchEntities(raw.text("username")).orEmpty(),
+                trackCount = raw.intValue("songcount") ?: 0,
+                coverUrl = raw.text("imgurl"),
             )
         }.orEmpty()
+    }
+
+    override suspend fun playlistSongs(playlistId: String, limit: Int): List<MusicTrack> {
+        val safeLimit = normalizePlaylistSongLimit(limit)
+        val url = playlistDetailBaseUrl.newBuilder()
+            .addQueryParameter("specialid", playlistId)
+            .addQueryParameter("page", "1")
+            .addQueryParameter("pagesize", safeLimit.toString())
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "KG", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed KG playlist response")
+        return root.obj("data")?.array("info")?.objects()?.take(safeLimit)?.mapNotNull { raw ->
+            raw.toStoreTrack()
+        }.orEmpty()
+    }
+
+    private fun JsonObject.toStoreTrack(): MusicTrack? {
+        val songId = text("audio_id") ?: text("album_audio_id") ?: return null
+        val hash = text("hash")
+        return MusicTrack(
+            id = TrackId(id, songId),
+            name = decodeSearchEntities(text("songname")),
+            artist = array("authors")
+                ?.objects()
+                ?.mapNotNull { it.text("author_name") }
+                ?.filter { it.isNotBlank() }
+                ?.joinToString("、")
+                .orEmpty(),
+            albumName = decodeSearchEntities(text("remark")),
+            albumId = text("album_id"),
+            durationMs = (longValue("duration") ?: 0L).coerceAtLeast(0L) * 1000L,
+            coverUrl = null,
+            qualities = CHART_QUALITIES,
+            extra = hash?.takeIf { it.isNotBlank() }?.let { mapOf("hash" to it) } ?: emptyMap(),
+        )
     }
 
     override suspend fun searchMusic(
@@ -184,6 +235,9 @@ class KgMusicSource(
         private val DEFAULT_HOT_SEARCH_BASE_URL =
             "https://gateway.kugou.com/api/v3/search/hot_tab".toHttpUrl()
         private val DEFAULT_CHART_BASE_URL = "https://mobiles.kugou.com/api/v3/rank/song".toHttpUrl()
+        private val DEFAULT_PLAYLIST_LIST_BASE_URL = "https://m.kugou.com/plist/index".toHttpUrl()
+        private val DEFAULT_PLAYLIST_DETAIL_BASE_URL =
+            "https://mobiles.kugou.com/api/v5/special/song".toHttpUrl()
         private val CHARTS = listOf(
             MusicChart("8888", "TOP500"),
             MusicChart("6666", "飙升榜"),

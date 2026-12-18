@@ -14,19 +14,21 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - **M1.2 全来源聚合搜索（T015）**已实现：来源 chips 增加“全部来源”，并发查询五个平台并交错合并首屏结果，混合结果卡片显示曲目来源。
 - **M1.2 核心设置与主题偏好（T016）**已实现：设置页可从“我的”进入，支持跟随系统/浅色/深色主题、搜索页热搜与历史显示开关、自定义音源入口和关于/版本信息；主题与开关均持久化。
 - **M1.2 排行榜读取与播放（T017）**已实现：“排行榜”顶层页接入 KW/KG/TX/WY/MG 的榜单列表和榜单歌曲，支持切换来源/榜单、点击播放与播放全部；每来源提供常用榜单前 50 首。
+- **M1.2 推荐歌单读取与详情（T018）**已实现：“歌单”顶层页接入 KW/KG/TX/WY/MG 的推荐/热门歌单列表与歌单歌曲详情，支持切换来源、打开/返回歌单、播放单曲和播放全部；每来源最多 20 个推荐歌单，每歌单最多 100 首。
 - **界面视觉重构（T012）**已完成：跟随系统明暗的自定义 Material 3 配色、氛围渐变背景、封面式渐变占位图、悬浮迷你播放条、沉浸式播放页、真实播放进度与队列/搜索/我的/音源页面统一视觉。
 - M1.2 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
 
 ### 已实现
 
-- 4 个 Material 3 顶层入口：搜索、歌单、排行榜、我的；排行榜已接入真实榜单，歌单仍使用“即将上线”视觉。
+- 4 个 Material 3 顶层入口：搜索、歌单、排行榜、我的；歌单与排行榜均已接入真实内容。
 - 五平台搜索 UI：KW、KG、TX、WY、MG 与“全部来源” chips、大标题与氛围背景、当前平台热搜词、持久化搜索历史、静态建议回退、输入与 IME 搜索、加载/错误/空状态、带封面式占位图的结果卡片、“播放全部”、分页“加载更多”；来源名称和结果总数随平台更新。
 - 全来源聚合：`AggregateSearch` 并发查询五个来源，单次聚合页按来源数量分配小页并交错合并结果，任何来源仍有下一页时继续加载；单个来源失败时保留成功来源，全部失败才返回错误。混合结果卡片在歌手/专辑前显示来源名称。
 - 多平台搜索适配器：`core:source` 提供 KW/KG/TX/WY/MG 的独立原生适配器；TX 发送当前 `zzc` 签名请求，MG 发送带 MD5 签名的移动端请求，WY 使用公开搜索端点，搜索结果映射为 `MusicTrack`/`TrackId`；各适配器同时提供热搜词接口。
 - 搜索历史与热搜词：`SearchHistoryRepository` 通过 SharedPreferences 保存最近 10 条去重搜索历史，支持清空；`SearchViewModel` 在初始化/切换来源时加载当前平台热搜词、记录搜索词，并在热搜失败时回退到内置建议词。
 - 设置与主题：`UserSettingsRepository` 持久化主题模式和两个搜索显示开关；`MainActivity` 在根节点应用主题并同步系统栏图标明暗。设置页提供外观、搜索、音源与关于四个区域，版本来自 `BuildConfig.VERSION_NAME`。
 - 排行榜：`MusicSource` 增加 `charts()` / `chartSongs()`，KW/KG/TX/WY/MG 适配器提供榜单入口和歌曲解析；`MusicCatalogRepository` 路由读取，`LeaderboardViewModel` 驱动 `LeaderboardScreen`（来源 chips、榜单 chips、榜单歌曲、播放/重试状态）。
+- 推荐歌单：`MusicSource` 增加 `recommendedPlaylists()` / `playlistSongs()`，五个适配器读取推荐/热门歌单与歌单歌曲；`SonglistViewModel` 驱动歌单列表和歌单详情（来源切换、返回、播放全部、加载/错误/重试）。
 - 播放参数来源字段：`MusicTrack.extra` 携带 `hash`、`strMediaMid`、`albumMid`、`songId`、`copyrightId`、`lrcUrl` 等来源字段，并在生成旧版 `musicInfo` 时合并，支持自定义源按平台解析 URL。
 - 自定义源管理：文件选择器导入、粘贴导入、头部注释元数据解析、本地持久化、活动源切换/删除、QuickJS 加载与能力展示、错误重试。
 - 单曲播放链路：搜索结果点击 → 活动自定义源 `musicUrl` → 解析 URL → Media3 `PlaybackService`；无活动源、源不支持、无共同音质、解析/播放错误展示。
@@ -38,7 +40,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 
 ### 尚未实现
 
-- 歌单读取、自建播放列表、本地音乐、歌词、评论、同步、备份导入导出、桌面歌词。
+- 平台歌单分类/标签/排序、批量操作、自建播放列表、本地音乐、歌词、评论、同步、备份导入导出、桌面歌词。
 - 单独的“加入当前队列/下一首播放”入口；跨源回退、URL 缓存、音质设置、定时、倍速。
 - 当前设置页覆盖主题、搜索显示开关、音源入口与版本；播放、缓存、歌词、通知等设置将随对应功能接入。
 - 系统媒体通知/蓝牙媒体按键与应用队列的上一首/下一首联动（当前由应用内 UI 控制）。
@@ -85,7 +87,7 @@ Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 
 当前测试规模（2026-12-18）：
 
-- app 单元测试 51 个通过；core:source 固定测试 19 个通过，另有 15 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，搜索、热搜与榜单的 KW/KG/TX/WY/MG 检查均通过）。
+- app 单元测试 57 个通过；core:source 固定测试 24 个通过，另有 20 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，搜索、热搜、榜单与歌单的 KW/KG/TX/WY/MG 检查均通过）。
 - app 仪器测试 5 个通过；core:script 仪器测试 3 个通过。
 - 仪器测试平台：Android 14（API 34）arm64 模拟器。
 
@@ -104,6 +106,7 @@ app/                              原生 Android 应用
     data/playback/                曲目→脚本参数映射、播放队列、MediaController 播放控制
     feature/search/               搜索 ViewModel / UiState
     feature/leaderboard/          排行榜 ViewModel / UiState
+    feature/songlist/             歌单 ViewModel / UiState
     feature/settings/             设置 ViewModel / UiState
     feature/source/               自定义源管理 ViewModel / UiState
     feature/player/               播放状态 ViewModel
@@ -179,6 +182,13 @@ legacy-rn/                        旧 React Native 源码归档，不参与构�
 - 新增 `PlatformChartSourceTest` 覆盖五个平台榜单请求与响应解析，`PlatformChartLiveTest` 覆盖五平台真实榜单读取，`LeaderboardViewModelTest` 覆盖首屏加载、来源/榜单切换、失败重试和播放全部；`LeaderboardScreen` 替换原排行榜占位页。
 - 手动模拟器验证（Android 14，arm64，深色）：打开排行榜后 KW 自动加载飙升榜及 50 首歌曲；依次切换到 KG/TX/WY/MG，分别加载其首个榜单（如 TOP500、热歌榜、新歌榜）；切换 MG 榜单 chip 到热歌榜后列表刷新。点击“播放全部”后首曲“尘埃”在带有临时测试源的应用中进入 `PLAYING(3)`，点击榜单歌曲也进入播放流程；测试源仅存在于临时目录和设备，不进入仓库/APK/测试资产。
 - 当前限制：每个来源提供 6 个常用榜单入口，每个榜单最多读取前 50 首；未覆盖完整榜单集合、历史期数和分页。
+
+### 推荐歌单验证（T018）
+
+- 自动检查：`./gradlew testDebugUnitTest lintDebug assembleDebug :core:script:connectedDebugAndroidTest :app:connectedDebugAndroidTest` 通过；app 单元测试 57 个、core:source 固定测试 24 个、app 仪器测试 5 个、core:script 仪器测试 3 个通过；lint 0 error、13 warning。
+- 新增 `PlatformPlaylistSourceTest`（五平台推荐歌单与歌单歌曲夹具）、`PlatformPlaylistLiveTest`（五平台真实网络）和 `SonglistViewModelTest`（首屏加载、来源切换、歌单详情/返回、列表/歌曲失败重试、播放全部）；`SonglistScreen` 替换原歌单占位页。
+- 手动模拟器验证（Android 14，arm64，深色）：打开“歌单”后 KW 推荐列表加载；切换 KG/TX/WY/MG 均显示各自歌单列表；打开 KW 歌单显示 100 首歌曲并返回列表，打开 MG 歌单显示 12 首歌曲，“播放全部”进入 PLAYING，点击第二首后媒体会话元数据切到“迟迟 / 薛之谦 / 天外来物”。测试源仅存在于临时目录和设备，不进入仓库/APK/测试资产。
+- 当前限制：仅有推荐/热门歌单列表（每来源最多 20 个），没有平台歌单分类、标签、排序、分页与批量操作；每歌单最多读取前 100 首。
 
 ## M1.1 验证
 

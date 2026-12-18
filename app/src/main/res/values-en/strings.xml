@@ -71,7 +71,14 @@
     <string name="search_landing_subtitle">Search for a song, artist, or album and find the one you want to hear.</string>
     <string name="search_play_all">Play all</string>
     <string name="search_empty_hint">Try a different keyword</string>
-    <string name="songlist_subtitle">Your playlists, all in one place</string>
+    <string name="songlist_subtitle">Find a playlist for the moment</string>
+    <string name="songlist_recommended_title">Recommended playlists</string>
+    <string name="songlist_loading">Loading playlists…</string>
+    <string name="songlist_error">Could not load playlists</string>
+    <string name="songlist_empty">No recommended playlists</string>
+    <string name="songlist_song_count">Tracks: %1$d</string>
+    <string name="songlist_loaded_count">Loaded: %1$d</string>
+    <string name="songlist_back">Back</string>
     <string name="leaderboard_subtitle">See what everyone is listening to</string>
     <string name="leaderboard_loading">Loading chart…</string>
     <string name="leaderboard_error">Could not load the chart</string>

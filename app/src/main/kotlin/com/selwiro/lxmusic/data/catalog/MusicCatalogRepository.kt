@@ -4,6 +4,7 @@ import com.selwiro.lxmusic.core.source.KgMusicSource
 import com.selwiro.lxmusic.core.source.KwMusicSource
 import com.selwiro.lxmusic.core.source.MgMusicSource
 import com.selwiro.lxmusic.core.source.MusicChart
+import com.selwiro.lxmusic.core.source.MusicPlaylist
 import com.selwiro.lxmusic.core.source.MusicSource
 import com.selwiro.lxmusic.core.source.MusicSources
 import com.selwiro.lxmusic.core.source.MusicTrack
@@ -20,6 +21,17 @@ interface MusicCatalogRepository {
         source: SourceId,
         chartId: String,
         limit: Int = MusicSource.DEFAULT_CHART_LIMIT,
+    ): List<MusicTrack>
+
+    suspend fun recommendedPlaylists(
+        source: SourceId,
+        limit: Int = MusicSource.DEFAULT_PLAYLIST_LIMIT,
+    ): List<MusicPlaylist>
+
+    suspend fun playlistSongs(
+        source: SourceId,
+        playlistId: String,
+        limit: Int = MusicSource.DEFAULT_PLAYLIST_SONG_LIMIT,
     ): List<MusicTrack>
 }
 
@@ -50,6 +62,31 @@ class DefaultMusicCatalogRepository @Inject constructor(
         MusicSources.TX -> txMusicSource.chartSongs(chartId, limit)
         MusicSources.WY -> wyMusicSource.chartSongs(chartId, limit)
         MusicSources.MG -> mgMusicSource.chartSongs(chartId, limit)
+        else -> emptyList()
+    }
+
+    override suspend fun recommendedPlaylists(
+        source: SourceId,
+        limit: Int,
+    ): List<MusicPlaylist> = when (source) {
+        MusicSources.KW -> kwMusicSource.recommendedPlaylists(limit)
+        MusicSources.KG -> kgMusicSource.recommendedPlaylists(limit)
+        MusicSources.TX -> txMusicSource.recommendedPlaylists(limit)
+        MusicSources.WY -> wyMusicSource.recommendedPlaylists(limit)
+        MusicSources.MG -> mgMusicSource.recommendedPlaylists(limit)
+        else -> emptyList()
+    }
+
+    override suspend fun playlistSongs(
+        source: SourceId,
+        playlistId: String,
+        limit: Int,
+    ): List<MusicTrack> = when (source) {
+        MusicSources.KW -> kwMusicSource.playlistSongs(playlistId, limit)
+        MusicSources.KG -> kgMusicSource.playlistSongs(playlistId, limit)
+        MusicSources.TX -> txMusicSource.playlistSongs(playlistId, limit)
+        MusicSources.WY -> wyMusicSource.playlistSongs(playlistId, limit)
+        MusicSources.MG -> mgMusicSource.playlistSongs(playlistId, limit)
         else -> emptyList()
     }
 }

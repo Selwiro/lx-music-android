@@ -2,6 +2,7 @@ package com.selwiro.lxmusic.feature.leaderboard
 
 import com.selwiro.lxmusic.core.source.AudioQuality
 import com.selwiro.lxmusic.core.source.MusicChart
+import com.selwiro.lxmusic.core.source.MusicPlaylist
 import com.selwiro.lxmusic.core.source.MusicSourceException
 import com.selwiro.lxmusic.core.source.MusicSources
 import com.selwiro.lxmusic.core.source.MusicTrack
@@ -149,6 +150,17 @@ private class FakeMusicCatalogRepository(
             )
         }
     }
+
+    override suspend fun recommendedPlaylists(
+        source: SourceId,
+        limit: Int,
+    ): List<MusicPlaylist> = emptyList()
+
+    override suspend fun playlistSongs(
+        source: SourceId,
+        playlistId: String,
+        limit: Int,
+    ): List<MusicTrack> = emptyList()
 }
 
 private class FakeLeaderboardPlaybackController : TrackPlaybackController {

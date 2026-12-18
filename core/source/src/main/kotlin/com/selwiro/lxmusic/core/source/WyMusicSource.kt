@@ -11,6 +11,8 @@ class WyMusicSource(
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
     private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
+    private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
+    private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.WY
 
@@ -58,20 +60,75 @@ class WyMusicSource(
         }
         val playlist = root.obj("playlist") ?: root.obj("result") ?: return emptyList()
         val tracks = playlist.array("tracks") ?: return emptyList()
-        return tracks.objects().take(safeLimit).mapNotNull { raw ->
-            val songId = raw.text("id") ?: return@mapNotNull null
-            val album = raw.obj("album")
-            MusicTrack(
-                id = TrackId(id, songId),
+        return tracks.objects().take(safeLimit).mapNotNull { raw -> raw.toWyTrack() }.orEmpty()
+    }
+
+    override suspend fun recommendedPlaylists(limit: Int): List<MusicPlaylist> {
+        val safeLimit = normalizePlaylistLimit(limit)
+        val url = playlistListBaseUrl.newBuilder()
+            .addQueryParameter("cat", "全部")
+            .addQueryParameter("order", "hot")
+            .addQueryParameter("offset", "0")
+            .addQueryParameter("limit", safeLimit.toString())
+            .addQueryParameter("total", "true")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://music.163.com/")
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "WY", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed WY playlist response")
+        return root.array("playlists")?.objects()?.take(safeLimit)?.mapNotNull { raw ->
+            val playlistId = raw.text("id") ?: return@mapNotNull null
+            MusicPlaylist(
+                id = playlistId,
                 name = decodeSearchEntities(raw.text("name")),
-                artist = singerNames(raw.array("artists")),
-                albumName = decodeSearchEntities(album?.text("name")),
-                albumId = album?.text("id"),
-                durationMs = (raw.longValue("duration") ?: 0L).coerceAtLeast(0L),
-                coverUrl = album?.text("picUrl") ?: album?.text("blurPicUrl"),
-                qualities = CHART_QUALITIES,
+                author = decodeSearchEntities(raw.obj("creator")?.text("nickname")).orEmpty(),
+                trackCount = raw.intValue("trackCount") ?: 0,
+                coverUrl = raw.text("coverImgUrl"),
             )
         }.orEmpty()
+    }
+
+    override suspend fun playlistSongs(playlistId: String, limit: Int): List<MusicTrack> {
+        val safeLimit = normalizePlaylistSongLimit(limit)
+        val url = playlistDetailBaseUrl.newBuilder()
+            .addQueryParameter("id", playlistId)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://music.163.com/")
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "WY", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed WY playlist response")
+        val code = root.intValue("code")
+        if (code != null && code != 200) {
+            throw MusicSourceException("WY playlist failed: code $code")
+        }
+        val playlist = root.obj("playlist") ?: root.obj("result") ?: return emptyList()
+        val tracks = playlist.array("tracks") ?: return emptyList()
+        return tracks.objects().take(safeLimit).mapNotNull { raw -> raw.toWyTrack() }.orEmpty()
+    }
+
+    private fun JsonObject.toWyTrack(): MusicTrack? {
+        val songId = text("id") ?: return null
+        val album = obj("album")
+        return MusicTrack(
+            id = TrackId(id, songId),
+            name = decodeSearchEntities(text("name")),
+            artist = singerNames(array("artists")),
+            albumName = decodeSearchEntities(album?.text("name")),
+            albumId = album?.text("id"),
+            durationMs = (longValue("duration") ?: 0L).coerceAtLeast(0L),
+            coverUrl = album?.text("picUrl") ?: album?.text("blurPicUrl"),
+            qualities = CHART_QUALITIES,
+        )
     }
 
     override suspend fun searchMusic(
@@ -145,6 +202,10 @@ class WyMusicSource(
         private val DEFAULT_HOT_SEARCH_BASE_URL =
             "https://music.163.com/api/search/chart/detail".toHttpUrl()
         private val DEFAULT_CHART_BASE_URL =
+            "https://music.163.com/api/playlist/detail".toHttpUrl()
+        private val DEFAULT_PLAYLIST_LIST_BASE_URL =
+            "https://music.163.com/api/playlist/list".toHttpUrl()
+        private val DEFAULT_PLAYLIST_DETAIL_BASE_URL =
             "https://music.163.com/api/playlist/detail".toHttpUrl()
         private val CHARTS = listOf(
             MusicChart("3778678", "热歌榜"),

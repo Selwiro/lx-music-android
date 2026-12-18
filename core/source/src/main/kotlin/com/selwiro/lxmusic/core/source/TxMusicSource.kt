@@ -20,6 +20,8 @@ class TxMusicSource(
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
     private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
+    private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
+    private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.TX
 
@@ -128,35 +130,137 @@ class TxMusicSource(
             throw MusicSourceException("TX chart failed: ${toplist.text("message") ?: "code ${toplist.text("code")}"}")
         }
         val songs = toplist.obj("data")?.array("songInfoList") ?: return emptyList()
-        return songs.objects().take(safeLimit).mapNotNull { raw ->
-            val songId = raw.text("mid") ?: return@mapNotNull null
-            val file = raw.obj("file") ?: return@mapNotNull null
-            val mediaMid = file.text("media_mid") ?: return@mapNotNull null
-            val album = raw.obj("album")
-            val albumId = album?.text("mid").orEmpty()
-            val extras = buildMap {
-                put("strMediaMid", mediaMid)
-                if (albumId.isNotBlank()) put("albumMid", albumId)
-                raw.text("id")?.let { put("songId", it) }
-            }
-            MusicTrack(
-                id = TrackId(id, songId),
-                name = decodeSearchEntities(raw.text("title") ?: raw.text("name")),
-                artist = singerNames(raw.array("singer")),
-                albumName = decodeSearchEntities(album?.text("name")),
-                albumId = albumId.takeIf { it.isNotBlank() },
-                durationMs = (raw.longValue("interval") ?: 0L).coerceAtLeast(0L) * 1000L,
-                coverUrl = if (albumId.isNotBlank()) {
-                    "https://y.gtimg.cn/music/photo_new/T002R500x500M000$albumId.jpg"
-                } else {
-                    raw.array("singer")?.objects()?.firstOrNull()?.text("mid")
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { "https://y.gtimg.cn/music/photo_new/T001R500x500M000$it.jpg" }
+        return songs.objects().take(safeLimit).mapNotNull { raw -> raw.toTxTrack() }.orEmpty()
+    }
+
+    override suspend fun recommendedPlaylists(limit: Int): List<MusicPlaylist> {
+        val safeLimit = normalizePlaylistLimit(limit)
+        val data = buildJsonObject {
+            put(
+                "comm",
+                buildJsonObject {
+                    put("cv", 1602)
+                    put("ct", 20)
                 },
-                qualities = CHART_QUALITIES,
-                extra = extras,
+            )
+            put(
+                "playlist",
+                buildJsonObject {
+                    put("method", "get_category_content")
+                    put(
+                        "param",
+                        buildJsonObject {
+                            put("titleid", 3)
+                            put("caller", "0")
+                            put("category_id", 3)
+                            put("size", safeLimit)
+                            put("page", 0)
+                            put("use_page", 1)
+                        },
+                    )
+                    put("module", "playlist.PlayListCategoryServer")
+                },
+            )
+        }.toString()
+        val url = playlistListBaseUrl.newBuilder()
+            .addQueryParameter("loginUin", "0")
+            .addQueryParameter("hostUin", "0")
+            .addQueryParameter("format", "json")
+            .addQueryParameter("inCharset", "utf-8")
+            .addQueryParameter("outCharset", "utf-8")
+            .addQueryParameter("notice", "0")
+            .addQueryParameter("platform", "wk_v15.json")
+            .addQueryParameter("needNewCode", "0")
+            .addQueryParameter("data", data)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "TX", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed TX playlist response")
+        if (root.intValue("code")?.let { it != 0 } == true) {
+            throw MusicSourceException("TX playlist failed: ${root.text("message") ?: "code ${root.text("code")}"}")
+        }
+        val contentType = root.obj("playlist")?.obj("data")?.obj("content") ?: return emptyList()
+        return contentType.array("v_item")?.objects()?.take(safeLimit)?.mapNotNull { raw ->
+            val basic = raw.obj("basic") ?: return@mapNotNull null
+            val playlistId = basic.text("tid") ?: return@mapNotNull null
+            val cover = basic.obj("cover")
+            MusicPlaylist(
+                id = playlistId,
+                name = decodeSearchEntities(basic.text("title")),
+                author = decodeSearchEntities(basic.obj("creator")?.text("nick")).orEmpty(),
+                trackCount = basic.intValue("song_cnt") ?: 0,
+                coverUrl = cover?.text("big_url") ?: cover?.text("default_url"),
             )
         }.orEmpty()
+    }
+
+    override suspend fun playlistSongs(playlistId: String, limit: Int): List<MusicTrack> {
+        val safeLimit = normalizePlaylistSongLimit(limit)
+        val url = playlistDetailBaseUrl.newBuilder()
+            .addQueryParameter("type", "1")
+            .addQueryParameter("json", "1")
+            .addQueryParameter("utf8", "1")
+            .addQueryParameter("onlysong", "0")
+            .addQueryParameter("new_format", "1")
+            .addQueryParameter("disstid", playlistId)
+            .addQueryParameter("loginUin", "0")
+            .addQueryParameter("hostUin", "0")
+            .addQueryParameter("format", "json")
+            .addQueryParameter("inCharset", "utf8")
+            .addQueryParameter("outCharset", "utf-8")
+            .addQueryParameter("notice", "0")
+            .addQueryParameter("platform", "yqq.json")
+            .addQueryParameter("needNewCode", "0")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("Referer", "https://y.qq.com/n/yqq/playsquare/$playlistId.html")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "TX", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed TX playlist response")
+        if (root.intValue("code")?.let { it != 0 } == true) {
+            throw MusicSourceException("TX playlist failed: ${root.text("message") ?: "code ${root.text("code")}"}")
+        }
+        val songs = root.array("cdlist")?.objects()?.firstOrNull()?.array("songlist") ?: return emptyList()
+        return songs.objects().take(safeLimit).mapNotNull { raw -> raw.toTxTrack() }.orEmpty()
+    }
+
+    private fun JsonObject.toTxTrack(): MusicTrack? {
+        val songId = text("mid") ?: return null
+        val file = obj("file")
+        val mediaMid = file?.text("media_mid") ?: songId
+        val album = obj("album")
+        val albumId = album?.text("mid").orEmpty()
+        val extras = buildMap {
+            put("strMediaMid", mediaMid)
+            if (albumId.isNotBlank()) put("albumMid", albumId)
+            text("id")?.let { put("songId", it) }
+        }
+        return MusicTrack(
+            id = TrackId(id, songId),
+            name = decodeSearchEntities(text("title") ?: text("name")),
+            artist = singerNames(array("singer")),
+            albumName = decodeSearchEntities(album?.text("name")),
+            albumId = albumId.takeIf { it.isNotBlank() },
+            durationMs = (longValue("interval") ?: 0L).coerceAtLeast(0L) * 1000L,
+            coverUrl = if (albumId.isNotBlank()) {
+                "https://y.gtimg.cn/music/photo_new/T002R500x500M000$albumId.jpg"
+            } else {
+                array("singer")?.objects()?.firstOrNull()?.text("mid")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { "https://y.gtimg.cn/music/photo_new/T001R500x500M000$it.jpg" }
+            },
+            qualities = CHART_QUALITIES,
+            extra = extras,
+        )
     }
 
     override suspend fun searchMusic(
@@ -292,6 +396,9 @@ class TxMusicSource(
         private val DEFAULT_HOT_SEARCH_BASE_URL =
             "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl()
         private val DEFAULT_CHART_BASE_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl()
+        private val DEFAULT_PLAYLIST_LIST_BASE_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl()
+        private val DEFAULT_PLAYLIST_DETAIL_BASE_URL =
+            "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg".toHttpUrl()
         private val CHARTS = listOf(
             MusicChart("26", "热歌榜"),
             MusicChart("27", "新歌榜"),

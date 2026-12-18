@@ -1,6 +1,7 @@
 package com.selwiro.lxmusic.core.source
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -13,6 +14,8 @@ class MgMusicSource(
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
     private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
+    private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
+    private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.MG
 
@@ -83,6 +86,106 @@ class MgMusicSource(
                 extra = extras,
             )
         }.orEmpty()
+    }
+
+    override suspend fun recommendedPlaylists(limit: Int): List<MusicPlaylist> {
+        val safeLimit = normalizePlaylistLimit(limit)
+        val url = playlistListBaseUrl.newBuilder()
+            .addQueryParameter("pageNumber", "1")
+            .addQueryParameter("templateVersion", "2")
+            .addQueryParameter("tagId", "1000001672")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://m.music.migu.cn/")
+            .header("channel", "0146921")
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "MG", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed MG playlist response")
+        val code = root.text("code")
+        if (code != "000000") {
+            throw MusicSourceException("MG playlist failed: ${root.text("info") ?: code ?: "unknown error"}")
+        }
+        val playlists = mutableListOf<MusicPlaylist>()
+        val seen = mutableSetOf<String>()
+        collectPlaylists(root, safeLimit, playlists, seen)
+        return playlists
+    }
+
+    override suspend fun playlistSongs(playlistId: String, limit: Int): List<MusicTrack> {
+        val safeLimit = normalizePlaylistSongLimit(limit)
+        val url = playlistDetailBaseUrl.newBuilder()
+            .addQueryParameter("pageNo", "1")
+            .addQueryParameter("pageSize", safeLimit.toString())
+            .addQueryParameter("playlistId", playlistId)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://m.music.migu.cn/")
+            .header("channel", "0146921")
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "MG", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed MG playlist response")
+        val code = root.text("code")
+        if (code != "000000") {
+            throw MusicSourceException("MG playlist failed: ${root.text("info") ?: code ?: "unknown error"}")
+        }
+        val songs = root.obj("data")?.array("songList") ?: return emptyList()
+        return songs.objects().take(safeLimit).mapNotNull { raw ->
+            val songId = raw.text("songId") ?: return@mapNotNull null
+            val extras = buildMap {
+                raw.text("copyrightId")?.let { put("copyrightId", it) }
+                raw.text("lrcUrl")?.takeIf { it.isNotBlank() }?.let { put("lrcUrl", it) }
+                raw.text("mrcUrl")?.takeIf { it.isNotBlank() }?.let { put("mrcUrl", it) }
+            }
+            MusicTrack(
+                id = TrackId(id, songId),
+                name = decodeSearchEntities(raw.text("songName")),
+                artist = singerNames(raw.array("singerList")),
+                albumName = decodeSearchEntities(raw.text("album")),
+                albumId = raw.text("albumId"),
+                durationMs = (raw.longValue("duration") ?: 0L).coerceAtLeast(0L) * 1000L,
+                coverUrl = coverUrl(raw),
+                qualities = CHART_QUALITIES,
+                extra = extras,
+            )
+        }.orEmpty()
+    }
+
+    private fun collectPlaylists(
+        element: JsonElement,
+        limit: Int,
+        target: MutableList<MusicPlaylist>,
+        seen: MutableSet<String>,
+    ) {
+        if (target.size >= limit) return
+        when (element) {
+            is JsonObject -> {
+                val action = element.text("actionUrl") ?: element.text("action")
+                if (action != null && action.contains("song-list-info?id=")) {
+                    val playlistId = action.substringAfter("song-list-info?id=").substringBefore("&")
+                    val name = element.text("title") ?: element.text("name") ?: element.text("txt")
+                    if (playlistId.isNotBlank() && name != null && seen.add(playlistId)) {
+                        target += MusicPlaylist(
+                            id = playlistId,
+                            name = decodeSearchEntities(name),
+                            coverUrl = element.text("imageUrl")
+                                ?: element.text("img")
+                                ?: element.text("img2"),
+                        )
+                    }
+                }
+                element.values.forEach { collectPlaylists(it, limit, target, seen) }
+            }
+            is JsonArray -> element.forEach { collectPlaylists(it, limit, target, seen) }
+            else -> Unit
+        }
     }
 
     private fun chartDurationMs(raw: JsonObject): Long {
@@ -208,6 +311,10 @@ class MgMusicSource(
             "https://jadeite.migu.cn/music_search/v3/search/hotword".toHttpUrl()
         private val DEFAULT_CHART_BASE_URL =
             "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/querycontentbyId.do".toHttpUrl()
+        private val DEFAULT_PLAYLIST_LIST_BASE_URL =
+            "https://app.c.nf.migu.cn/pc/v1.0/template/musiclistplaza-listbytag/release".toHttpUrl()
+        private val DEFAULT_PLAYLIST_DETAIL_BASE_URL =
+            "https://app.c.nf.migu.cn/MIGUM3.0/resource/playlist/song/v2.0".toHttpUrl()
         private val CHARTS = listOf(
             MusicChart("27553319", "新歌榜"),
             MusicChart("27186466", "热歌榜"),

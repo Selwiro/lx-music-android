@@ -39,6 +39,12 @@ internal fun validateSearchArguments(query: String, page: Int, limit: Int) {
 internal fun normalizeChartLimit(limit: Int): Int =
     limit.coerceIn(1, MusicSource.MAX_CHART_LIMIT)
 
+internal fun normalizePlaylistLimit(limit: Int): Int =
+    limit.coerceIn(1, MusicSource.MAX_PLAYLIST_LIMIT)
+
+internal fun normalizePlaylistSongLimit(limit: Int): Int =
+    limit.coerceIn(1, MusicSource.MAX_PLAYLIST_SONG_LIMIT)
+
 internal fun defaultSearchHttpClient(): OkHttpClient =
     OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)

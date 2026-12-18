@@ -71,7 +71,14 @@
     <string name="search_landing_subtitle">搜索歌曲、歌手或专辑，找到此刻想听的那一首。</string>
     <string name="search_play_all">播放全部</string>
     <string name="search_empty_hint">换个关键词再试试</string>
-    <string name="songlist_subtitle">收藏与歌单，都在这里</string>
+    <string name="songlist_subtitle">发现此刻想听的歌单</string>
+    <string name="songlist_recommended_title">推荐歌单</string>
+    <string name="songlist_loading">正在加载歌单…</string>
+    <string name="songlist_error">歌单加载失败</string>
+    <string name="songlist_empty">暂无可推荐歌单</string>
+    <string name="songlist_song_count">共 %1$d 首</string>
+    <string name="songlist_loaded_count">已加载 %1$d 首</string>
+    <string name="songlist_back">返回</string>
     <string name="leaderboard_subtitle">看看此刻大家都在听什么</string>
     <string name="leaderboard_loading">正在加载榜单…</string>
     <string name="leaderboard_error">榜单加载失败</string>

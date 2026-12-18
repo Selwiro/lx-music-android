@@ -28,6 +28,8 @@ class KwMusicSource(
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
     private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
     private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
+    private val playlistListBaseUrl: HttpUrl = DEFAULT_PLAYLIST_LIST_BASE_URL,
+    private val playlistDetailBaseUrl: HttpUrl = DEFAULT_PLAYLIST_DETAIL_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.KW
 
@@ -96,6 +98,77 @@ class KwMusicSource(
                 durationMs = (raw.longValue("song_duration") ?: raw.longValue("duration") ?: 0L)
                     .coerceAtLeast(0L) * 1000L,
                 coverUrl = raw.text("pic") ?: raw.text("v9_pic2"),
+                qualities = CHART_QUALITIES,
+            )
+        }.orEmpty()
+    }
+
+    override suspend fun recommendedPlaylists(limit: Int): List<MusicPlaylist> {
+        val safeLimit = normalizePlaylistLimit(limit)
+        val url = playlistListBaseUrl.newBuilder()
+            .addQueryParameter("loginUid", "0")
+            .addQueryParameter("loginSid", "0")
+            .addQueryParameter("appUid", "76039576")
+            .addQueryParameter("pn", "1")
+            .addQueryParameter("rn", safeLimit.toString())
+            .addQueryParameter("order", "hot")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "KW", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed KW playlist response")
+        val code = root.intValue("code")
+        if (code != null && code != 200) {
+            throw MusicSourceException("KW playlist failed: code $code")
+        }
+        return root.obj("data")?.array("data")?.objects()?.take(safeLimit)?.mapNotNull { raw ->
+            val id = raw.text("id") ?: return@mapNotNull null
+            MusicPlaylist(
+                id = id,
+                name = decodeSearchEntities(raw.text("name")),
+                author = decodeSearchEntities(raw.text("uname")).orEmpty(),
+                trackCount = raw.intValue("total") ?: 0,
+                coverUrl = raw.text("img"),
+            )
+        }.orEmpty()
+    }
+
+    override suspend fun playlistSongs(playlistId: String, limit: Int): List<MusicTrack> {
+        val safeLimit = normalizePlaylistSongLimit(limit)
+        val url = playlistDetailBaseUrl.newBuilder()
+            .addQueryParameter("op", "getlistinfo")
+            .addQueryParameter("pid", playlistId)
+            .addQueryParameter("pn", "0")
+            .addQueryParameter("rn", safeLimit.toString())
+            .addQueryParameter("encode", "utf8")
+            .addQueryParameter("keyset", "pl2012")
+            .addQueryParameter("identity", "kuwo")
+            .addQueryParameter("pcmp4", "1")
+            .addQueryParameter("vipver", "MUSIC_9.0.5.0_W1")
+            .addQueryParameter("newver", "1")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "KW", "playlist") as? JsonObject
+            ?: throw MusicSourceException("Malformed KW playlist response")
+        return root.array("musiclist")?.objects()?.take(safeLimit)?.mapNotNull { raw ->
+            val songId = raw.text("id") ?: return@mapNotNull null
+            MusicTrack(
+                id = TrackId(id, songId),
+                name = decodeSearchEntities(raw.text("name")),
+                artist = formatChartArtist(raw.text("artist")),
+                albumName = decodeSearchEntities(raw.text("album")),
+                albumId = raw.text("albumid"),
+                durationMs = (raw.longValue("duration") ?: 0L).coerceAtLeast(0L) * 1000L,
+                coverUrl = raw.text("musicPic") ?: raw.text("albumpic"),
                 qualities = CHART_QUALITIES,
             )
         }.orEmpty()
@@ -288,6 +361,9 @@ class KwMusicSource(
         private val DEFAULT_BASE_URL = "https://search.kuwo.cn/r.s".toHttpUrl()
         private val DEFAULT_HOT_SEARCH_BASE_URL = "https://hotword.kuwo.cn/hotword.s".toHttpUrl()
         private val DEFAULT_CHART_BASE_URL = "https://kbangserver.kuwo.cn/ksong.s".toHttpUrl()
+        private val DEFAULT_PLAYLIST_LIST_BASE_URL =
+            "https://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList".toHttpUrl()
+        private val DEFAULT_PLAYLIST_DETAIL_BASE_URL = "https://nplserver.kuwo.cn/pl.svc".toHttpUrl()
         private val CHARTS = listOf(
             MusicChart("93", "飙升榜"),
             MusicChart("16", "热歌榜"),
