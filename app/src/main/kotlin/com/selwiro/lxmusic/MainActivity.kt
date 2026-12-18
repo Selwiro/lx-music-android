@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalView
@@ -22,6 +24,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var settingsRepository: UserSettingsRepository
 
+    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -40,7 +43,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LxMusicTheme(darkTheme = darkTheme) {
-                LxMusicApp()
+                LxMusicApp(
+                    windowSizeClass = calculateWindowSizeClass(this@MainActivity),
+                )
             }
         }
     }
