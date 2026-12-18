@@ -274,6 +274,7 @@ private fun SearchContent(
                 SearchResults(
                     state = state,
                     sourceName = selectedSourceName,
+                    showTrackSource = state.selectedSource == MusicSources.ALL,
                     onPlayAll = handlePlayAll,
                     onLoadMore = onLoadMore,
                     onRetry = onRetry,
@@ -473,6 +474,7 @@ private fun SuggestionRow(
 private fun SearchResults(
     state: SearchUiState,
     sourceName: String,
+    showTrackSource: Boolean,
     onPlayAll: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
@@ -525,6 +527,7 @@ private fun SearchResults(
         ) { track ->
             SearchTrackCard(
                 track = track,
+                showTrackSource = showTrackSource,
                 onClick = { onTrackClick(track) },
             )
         }
@@ -561,6 +564,7 @@ private fun SearchResults(
 @OptIn(ExperimentalLayoutApi::class)
 private fun SearchTrackCard(
     track: MusicTrack,
+    showTrackSource: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -596,8 +600,16 @@ private fun SearchTrackCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = listOf(track.artist, track.albumName)
-                    .filter { it.isNotBlank() }
+                val sourceLabel = if (showTrackSource) {
+                    stringResource(sourceLabelRes(track.id.source))
+                } else {
+                    null
+                }
+                val subtitle = listOfNotNull(
+                    sourceLabel,
+                    track.artist.takeIf { it.isNotBlank() },
+                    track.albumName.takeIf { it.isNotBlank() },
+                )
                     .joinToString(separator = " · ")
                 if (subtitle.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(1.dp))
@@ -807,6 +819,7 @@ private data class SearchSourceOption(
 )
 
 private val SEARCH_SOURCE_OPTIONS = listOf(
+    SearchSourceOption(MusicSources.ALL, R.string.source_all_name),
     SearchSourceOption(MusicSources.KW, R.string.source_kw_name),
     SearchSourceOption(MusicSources.KG, R.string.source_kg_name),
     SearchSourceOption(MusicSources.TX, R.string.source_tx_name),
@@ -816,6 +829,7 @@ private val SEARCH_SOURCE_OPTIONS = listOf(
 
 @StringRes
 private fun sourceLabelRes(source: SourceId): Int = when (source) {
+    MusicSources.ALL -> R.string.source_all_name
     MusicSources.KW -> R.string.source_kw_name
     MusicSources.KG -> R.string.source_kg_name
     MusicSources.TX -> R.string.source_tx_name

@@ -4,6 +4,7 @@ package com.selwiro.lxmusic.core.source
 value class SourceId(val value: String)
 
 object MusicSources {
+    val ALL = SourceId("all")
     val KW = SourceId("kw")
     val KG = SourceId("kg")
     val TX = SourceId("tx")
@@ -44,9 +45,8 @@ data class SearchPage(
     val page: Int,
     val limit: Int,
     val total: Int,
-) {
-    val hasMore: Boolean get() = page.toLong() * limit < total
-}
+    val hasMore: Boolean = page.toLong() * limit < total,
+)
 
 interface MusicSource {
     val id: SourceId

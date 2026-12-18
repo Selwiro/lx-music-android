@@ -222,6 +222,18 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun selectingAllSourceRerunsTheQueryAgainstTheAggregateSource() {
+        viewModel.onQueryChange("周杰伦")
+        viewModel.onSourceSelected(MusicSources.ALL)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(MusicSources.ALL, state.selectedSource)
+        assertEquals(MusicSources.ALL, repository.calls.last().source)
+        assertEquals("周杰伦", repository.calls.last().query)
+    }
+
+    @Test
     fun editingQueryKeepsSelectedSource() {
         viewModel.onSourceSelected(MusicSources.TX)
         viewModel.onQueryChange("晴天")

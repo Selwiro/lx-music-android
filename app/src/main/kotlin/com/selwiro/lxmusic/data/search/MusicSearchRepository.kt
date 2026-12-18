@@ -31,12 +31,21 @@ class DefaultMusicSearchRepository @Inject constructor(
     private val wyMusicSource: WyMusicSource,
     private val mgMusicSource: MgMusicSource,
 ) : MusicSearchRepository {
+    private val searchSources = listOf(
+        kwMusicSource,
+        kgMusicSource,
+        txMusicSource,
+        wyMusicSource,
+        mgMusicSource,
+    )
+
     override suspend fun search(
         source: SourceId,
         query: String,
         page: Int,
         limit: Int,
     ): SearchPage = when (source) {
+        MusicSources.ALL -> aggregateSearch(searchSources, query, page, limit)
         MusicSources.KW -> kwMusicSource.searchMusic(query, page, limit)
         MusicSources.KG -> kgMusicSource.searchMusic(query, page, limit)
         MusicSources.TX -> txMusicSource.searchMusic(query, page, limit)
