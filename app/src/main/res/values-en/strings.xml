@@ -73,6 +73,11 @@
     <string name="search_empty_hint">Try a different keyword</string>
     <string name="songlist_subtitle">Your playlists, all in one place</string>
     <string name="leaderboard_subtitle">See what everyone is listening to</string>
+    <string name="leaderboard_loading">Loading chart…</string>
+    <string name="leaderboard_error">Could not load the chart</string>
+    <string name="leaderboard_empty">No songs in this chart</string>
+    <string name="leaderboard_no_charts">No charts available</string>
+    <string name="leaderboard_summary">%1$s · Top %2$d</string>
     <string name="mine_subtitle">Keep the music you love here</string>
     <string name="mine_library_title">Your library</string>
     <string name="mine_feature_favorites">Liked songs</string>

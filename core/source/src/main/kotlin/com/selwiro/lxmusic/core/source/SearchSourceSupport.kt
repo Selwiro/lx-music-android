@@ -21,6 +21,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private val HTML_ENTITY_REGEX = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);""")
+internal val CHART_QUALITIES = listOf(
+    AudioQuality.FLAC_24BIT,
+    AudioQuality.FLAC,
+    AudioQuality.HIGH_320,
+    AudioQuality.STANDARD_128,
+)
 
 internal fun validateSearchArguments(query: String, page: Int, limit: Int) {
     require(query.isNotBlank()) { "query must not be blank" }
@@ -29,6 +35,9 @@ internal fun validateSearchArguments(query: String, page: Int, limit: Int) {
         "limit must be in 1..${MusicSource.MAX_SEARCH_LIMIT}"
     }
 }
+
+internal fun normalizeChartLimit(limit: Int): Int =
+    limit.coerceIn(1, MusicSource.MAX_CHART_LIMIT)
 
 internal fun defaultSearchHttpClient(): OkHttpClient =
     OkHttpClient.Builder()
@@ -41,28 +50,29 @@ internal suspend fun executeSearchJsonRequest(
     httpClient: OkHttpClient,
     request: Request,
     sourceName: String,
+    requestType: String = "search",
 ): JsonElement {
     val response = try {
         httpClient.newCall(request).awaitSearchResponse()
     } catch (error: CancellationException) {
         throw error
     } catch (error: IOException) {
-        throw MusicSourceException("$sourceName search request failed", error)
+        throw MusicSourceException("$sourceName $requestType request failed", error)
     }
     return withContext(Dispatchers.IO) {
         response.use { httpResponse ->
             if (!httpResponse.isSuccessful) {
-                throw MusicSourceException("$sourceName search returned HTTP ${httpResponse.code}")
+                throw MusicSourceException("$sourceName $requestType returned HTTP ${httpResponse.code}")
             }
             val body = try {
                 httpResponse.body.string()
             } catch (error: IOException) {
-                throw MusicSourceException("Failed to read $sourceName search response", error)
+                throw MusicSourceException("Failed to read $sourceName $requestType response", error)
             }
             try {
                 Json.parseToJsonElement(body)
             } catch (error: Exception) {
-                throw MusicSourceException("Malformed $sourceName search response", error)
+                throw MusicSourceException("Malformed $sourceName $requestType response", error)
             }
         }
     }

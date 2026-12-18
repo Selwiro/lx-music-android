@@ -73,6 +73,11 @@
     <string name="search_empty_hint">換個關鍵字再試試</string>
     <string name="songlist_subtitle">收藏與歌單，都在這裡</string>
     <string name="leaderboard_subtitle">看看此刻大家都在聽什麼</string>
+    <string name="leaderboard_loading">正在載入排行榜…</string>
+    <string name="leaderboard_error">排行榜載入失敗</string>
+    <string name="leaderboard_empty">此排行榜目前沒有歌曲</string>
+    <string name="leaderboard_no_charts">目前沒有可用的排行榜</string>
+    <string name="leaderboard_summary">%1$s · 共 %2$d 首</string>
     <string name="mine_subtitle">把喜歡的音樂留在這裡</string>
     <string name="mine_library_title">音樂庫</string>
     <string name="mine_feature_favorites">我喜歡的音樂</string>

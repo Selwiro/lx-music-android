@@ -19,6 +19,7 @@ class TxMusicSource(
     private val httpClient: OkHttpClient = defaultSearchHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
     private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
+    private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.TX
 
@@ -79,6 +80,83 @@ class TxMusicSource(
             ?.mapNotNull { it.text("query") }
             .orEmpty()
         return words.normalizeHotWords()
+    }
+
+    override fun charts(): List<MusicChart> = CHARTS
+
+    override suspend fun chartSongs(chartId: String, limit: Int): List<MusicTrack> {
+        val safeLimit = normalizeChartLimit(limit)
+        val payload = buildJsonObject {
+            put(
+                "toplist",
+                buildJsonObject {
+                    put("module", "musicToplist.ToplistInfoServer")
+                    put("method", "GetDetail")
+                    put(
+                        "param",
+                        buildJsonObject {
+                            val topId = chartId.toIntOrNull()
+                            if (topId != null) put("topid", topId) else put("topid", chartId)
+                            put("num", safeLimit)
+                        },
+                    )
+                },
+            )
+            put(
+                "comm",
+                buildJsonObject {
+                    put("uin", 0)
+                    put("format", "json")
+                    put("ct", 20)
+                    put("cv", 1859)
+                },
+            )
+        }.toString()
+        val request = Request.Builder()
+            .url(chartBaseUrl)
+            .header("Accept", "application/json")
+            .header("User-Agent", "Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "TX", "chart") as? JsonObject
+            ?: throw MusicSourceException("Malformed TX chart response")
+        if (root.intValue("code")?.let { it != 0 } == true) {
+            throw MusicSourceException("TX chart failed: ${root.text("message") ?: "code ${root.text("code")}"}")
+        }
+        val toplist = root.obj("toplist") ?: return emptyList()
+        if (toplist.intValue("code")?.let { it != 0 } == true) {
+            throw MusicSourceException("TX chart failed: ${toplist.text("message") ?: "code ${toplist.text("code")}"}")
+        }
+        val songs = toplist.obj("data")?.array("songInfoList") ?: return emptyList()
+        return songs.objects().take(safeLimit).mapNotNull { raw ->
+            val songId = raw.text("mid") ?: return@mapNotNull null
+            val file = raw.obj("file") ?: return@mapNotNull null
+            val mediaMid = file.text("media_mid") ?: return@mapNotNull null
+            val album = raw.obj("album")
+            val albumId = album?.text("mid").orEmpty()
+            val extras = buildMap {
+                put("strMediaMid", mediaMid)
+                if (albumId.isNotBlank()) put("albumMid", albumId)
+                raw.text("id")?.let { put("songId", it) }
+            }
+            MusicTrack(
+                id = TrackId(id, songId),
+                name = decodeSearchEntities(raw.text("title") ?: raw.text("name")),
+                artist = singerNames(raw.array("singer")),
+                albumName = decodeSearchEntities(album?.text("name")),
+                albumId = albumId.takeIf { it.isNotBlank() },
+                durationMs = (raw.longValue("interval") ?: 0L).coerceAtLeast(0L) * 1000L,
+                coverUrl = if (albumId.isNotBlank()) {
+                    "https://y.gtimg.cn/music/photo_new/T002R500x500M000$albumId.jpg"
+                } else {
+                    raw.array("singer")?.objects()?.firstOrNull()?.text("mid")
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { "https://y.gtimg.cn/music/photo_new/T001R500x500M000$it.jpg" }
+                },
+                qualities = CHART_QUALITIES,
+                extra = extras,
+            )
+        }.orEmpty()
     }
 
     override suspend fun searchMusic(
@@ -213,6 +291,15 @@ class TxMusicSource(
         private val DEFAULT_BASE_URL = "https://u.y.qq.com/cgi-bin/musics.fcg".toHttpUrl()
         private val DEFAULT_HOT_SEARCH_BASE_URL =
             "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl()
+        private val DEFAULT_CHART_BASE_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl()
+        private val CHARTS = listOf(
+            MusicChart("26", "热歌榜"),
+            MusicChart("27", "新歌榜"),
+            MusicChart("62", "飙升榜"),
+            MusicChart("4", "流行榜"),
+            MusicChart("5", "内地榜"),
+            MusicChart("3", "欧美榜"),
+        )
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
         private const val DEFAULT_USER_AGENT = "QQMusic 14090508(android 12)"
     }

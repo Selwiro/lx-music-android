@@ -73,6 +73,11 @@
     <string name="search_empty_hint">换个关键词再试试</string>
     <string name="songlist_subtitle">收藏与歌单，都在这里</string>
     <string name="leaderboard_subtitle">看看此刻大家都在听什么</string>
+    <string name="leaderboard_loading">正在加载榜单…</string>
+    <string name="leaderboard_error">榜单加载失败</string>
+    <string name="leaderboard_empty">该榜单暂无歌曲</string>
+    <string name="leaderboard_no_charts">暂无可用榜单</string>
+    <string name="leaderboard_summary">%1$s · 共 %2$d 首</string>
     <string name="mine_subtitle">把喜欢的音乐留在这里</string>
     <string name="mine_library_title">音乐库</string>
     <string name="mine_feature_favorites">我喜欢的音乐</string>

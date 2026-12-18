@@ -53,6 +53,7 @@ import com.selwiro.lxmusic.ui.components.MiniPlayerBar
 import com.selwiro.lxmusic.ui.components.ScreenHeader
 import com.selwiro.lxmusic.ui.navigation.TopLevelDestination
 import com.selwiro.lxmusic.ui.screens.mine.MineScreen
+import com.selwiro.lxmusic.ui.screens.leaderboard.LeaderboardScreen
 import com.selwiro.lxmusic.ui.screens.player.PlayerScreen
 import com.selwiro.lxmusic.ui.screens.player.QueueScreen
 import com.selwiro.lxmusic.ui.screens.search.SearchScreen
@@ -198,6 +199,7 @@ fun LxMusicApp() {
                                     }
                                 },
                             )
+                            TopLevelDestination.Leaderboard -> LeaderboardScreen()
                             else -> PlaceholderScreen(destination = destination)
                         }
                     }

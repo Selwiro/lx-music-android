@@ -59,10 +59,19 @@ interface MusicSource {
 
     suspend fun hotSearch(): List<String> = emptyList()
 
+    fun charts(): List<MusicChart> = emptyList()
+
+    suspend fun chartSongs(
+        chartId: String,
+        limit: Int = DEFAULT_CHART_LIMIT,
+    ): List<MusicTrack> = emptyList()
+
     companion object {
         const val DEFAULT_SEARCH_LIMIT = 30
         const val MAX_SEARCH_LIMIT = 100
         const val DEFAULT_HOT_SEARCH_LIMIT = 12
+        const val DEFAULT_CHART_LIMIT = 50
+        const val MAX_CHART_LIMIT = 100
     }
 }
 

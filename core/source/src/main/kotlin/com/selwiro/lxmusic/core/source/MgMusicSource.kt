@@ -12,6 +12,7 @@ class MgMusicSource(
     private val httpClient: OkHttpClient = defaultSearchHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
     private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
+    private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.MG
 
@@ -36,6 +37,68 @@ class MgMusicSource(
                 .orEmpty()
         }
         return words.normalizeHotWords()
+    }
+
+    override fun charts(): List<MusicChart> = CHARTS
+
+    override suspend fun chartSongs(chartId: String, limit: Int): List<MusicTrack> {
+        val safeLimit = normalizeChartLimit(limit)
+        val url = chartBaseUrl.newBuilder()
+            .addQueryParameter("columnId", chartId)
+            .addQueryParameter("needAll", "0")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://app.c.nf.migu.cn/")
+            .header("channel", "0146921")
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "MG", "chart") as? JsonObject
+            ?: throw MusicSourceException("Malformed MG chart response")
+        val code = root.text("code")
+        if (code != "000000") {
+            throw MusicSourceException("MG chart failed: ${root.text("info") ?: code ?: "unknown error"}")
+        }
+        val contents = root.obj("columnInfo")?.array("contents") ?: return emptyList()
+        return contents.objects().take(safeLimit).mapNotNull { entry ->
+            val raw = entry.obj("objectInfo") ?: return@mapNotNull null
+            val songId = raw.text("songId") ?: return@mapNotNull null
+            val extras = buildMap {
+                raw.text("copyrightId")?.let { put("copyrightId", it) }
+                raw.text("lrcUrl")?.takeIf { it.isNotBlank() }?.let { put("lrcUrl", it) }
+                raw.text("mrcUrl")?.takeIf { it.isNotBlank() }?.let { put("mrcUrl", it) }
+                raw.text("trcUrl")?.takeIf { it.isNotBlank() }?.let { put("trcUrl", it) }
+            }
+            MusicTrack(
+                id = TrackId(id, songId),
+                name = decodeSearchEntities(raw.text("songName") ?: raw.text("name")),
+                artist = decodeSearchEntities(raw.text("singer")).replace("|", "、"),
+                albumName = decodeSearchEntities(raw.text("album")),
+                albumId = raw.text("albumId"),
+                durationMs = chartDurationMs(raw),
+                coverUrl = chartCoverUrl(raw),
+                qualities = CHART_QUALITIES,
+                extra = extras,
+            )
+        }.orEmpty()
+    }
+
+    private fun chartDurationMs(raw: JsonObject): Long {
+        val text = raw.text("length") ?: return 0L
+        val parts = text.split(":").mapNotNull { it.toLongOrNull() }
+        return when (parts.size) {
+            3 -> (parts[0] * 3600 + parts[1] * 60 + parts[2]).coerceAtLeast(0L) * 1000L
+            2 -> (parts[0] * 60 + parts[1]).coerceAtLeast(0L) * 1000L
+            else -> text.toLongOrNull()?.coerceAtLeast(0L)?.times(1000L) ?: 0L
+        }
+    }
+
+    private fun chartCoverUrl(raw: JsonObject): String? {
+        val images = raw.array("albumImgs")?.objects().orEmpty()
+        val preferred = images.firstOrNull { it.text("imgSizeType") == "02" } ?: images.firstOrNull()
+        return preferred?.text("img")?.takeIf { it.isNotBlank() }
     }
 
     override suspend fun searchMusic(
@@ -143,6 +206,16 @@ class MgMusicSource(
             "https://jadeite.migu.cn/music_search/v3/search/searchAll".toHttpUrl()
         private val DEFAULT_HOT_SEARCH_BASE_URL =
             "https://jadeite.migu.cn/music_search/v3/search/hotword".toHttpUrl()
+        private val DEFAULT_CHART_BASE_URL =
+            "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/querycontentbyId.do".toHttpUrl()
+        private val CHARTS = listOf(
+            MusicChart("27553319", "新歌榜"),
+            MusicChart("27186466", "热歌榜"),
+            MusicChart("27553408", "原创榜"),
+            MusicChart("23189800", "港台榜"),
+            MusicChart("23189399", "内地榜"),
+            MusicChart("19190036", "欧美榜"),
+        )
         private const val DEVICE_ID = "963B7AA0D21511ED807EE5846EC87D20"
         private const val SIGNATURE_MD5 = "6cdc72a439cef99a3418d2a78aa28c73"
         private const val SIGNATURE_SUFFIX = "yyapp2d16148780a1dcc7408e06336b98cfd50"

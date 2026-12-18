@@ -10,6 +10,7 @@ class KgMusicSource(
     private val httpClient: OkHttpClient = defaultSearchHttpClient(),
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
     private val hotSearchBaseUrl: HttpUrl = DEFAULT_HOT_SEARCH_BASE_URL,
+    private val chartBaseUrl: HttpUrl = DEFAULT_CHART_BASE_URL,
 ) : MusicSource {
     override val id: SourceId = MusicSources.KG
 
@@ -44,6 +45,55 @@ class KgMusicSource(
                 .orEmpty()
         }
         return words.normalizeHotWords()
+    }
+
+    override fun charts(): List<MusicChart> = CHARTS
+
+    override suspend fun chartSongs(chartId: String, limit: Int): List<MusicTrack> {
+        val safeLimit = normalizeChartLimit(limit)
+        val url = chartBaseUrl.newBuilder()
+            .addQueryParameter("version", "9108")
+            .addQueryParameter("ranktype", "1")
+            .addQueryParameter("plat", "0")
+            .addQueryParameter("pagesize", safeLimit.toString())
+            .addQueryParameter("area_code", "1")
+            .addQueryParameter("page", "1")
+            .addQueryParameter("rankid", chartId)
+            .addQueryParameter("with_res_tag", "0")
+            .addQueryParameter("show_portrait_mv", "1")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "KG", "chart") as? JsonObject
+            ?: throw MusicSourceException("Malformed KG chart response")
+        val errorCode = root.intValue("errcode")
+        if (errorCode != null && errorCode != 0) {
+            throw MusicSourceException("KG chart failed: code $errorCode")
+        }
+        return root.obj("data")?.array("info")?.objects()?.take(safeLimit)?.mapNotNull { raw ->
+            val songId = raw.text("audio_id") ?: raw.text("album_audio_id") ?: return@mapNotNull null
+            val hash = raw.text("hash")
+            MusicTrack(
+                id = TrackId(id, songId),
+                name = decodeSearchEntities(raw.text("songname")),
+                artist = raw.array("authors")
+                    ?.objects()
+                    ?.mapNotNull { it.text("author_name") }
+                    ?.filter { it.isNotBlank() }
+                    ?.joinToString("、")
+                    .orEmpty(),
+                albumName = decodeSearchEntities(raw.text("remark")),
+                albumId = raw.text("album_id"),
+                durationMs = (raw.longValue("duration") ?: 0L).coerceAtLeast(0L) * 1000L,
+                coverUrl = null,
+                qualities = CHART_QUALITIES,
+                extra = hash?.takeIf { it.isNotBlank() }?.let { mapOf("hash" to it) } ?: emptyMap(),
+            )
+        }.orEmpty()
     }
 
     override suspend fun searchMusic(
@@ -133,6 +183,15 @@ class KgMusicSource(
         private val DEFAULT_BASE_URL = "https://songsearch.kugou.com/song_search_v2".toHttpUrl()
         private val DEFAULT_HOT_SEARCH_BASE_URL =
             "https://gateway.kugou.com/api/v3/search/hot_tab".toHttpUrl()
+        private val DEFAULT_CHART_BASE_URL = "https://mobiles.kugou.com/api/v3/rank/song".toHttpUrl()
+        private val CHARTS = listOf(
+            MusicChart("8888", "TOP500"),
+            MusicChart("6666", "飙升榜"),
+            MusicChart("52144", "抖音热歌榜"),
+            MusicChart("31308", "内地榜"),
+            MusicChart("31310", "欧美榜"),
+            MusicChart("33160", "电音榜"),
+        )
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
     }
