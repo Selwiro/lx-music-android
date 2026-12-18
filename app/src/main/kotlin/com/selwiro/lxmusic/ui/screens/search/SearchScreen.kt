@@ -75,6 +75,7 @@ import com.selwiro.lxmusic.core.source.MusicTrack
 import com.selwiro.lxmusic.core.source.SourceId
 import com.selwiro.lxmusic.feature.search.SearchUiState
 import com.selwiro.lxmusic.feature.search.SearchViewModel
+import com.selwiro.lxmusic.feature.settings.SettingsViewModel
 import com.selwiro.lxmusic.ui.components.ScreenHeader
 import com.selwiro.lxmusic.ui.components.TrackArtwork
 import com.selwiro.lxmusic.ui.components.formatPlaybackTime
@@ -83,10 +84,14 @@ import com.selwiro.lxmusic.ui.components.formatPlaybackTime
 fun SearchScreen(
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
     SearchContent(
         state = state,
+        showSearchHistory = settingsState.showSearchHistory,
+        showHotSearch = settingsState.showHotSearch,
         onQueryChange = viewModel::onQueryChange,
         onSearch = viewModel::search,
         onSourceSelected = viewModel::onSourceSelected,
@@ -102,6 +107,8 @@ fun SearchScreen(
 @Composable
 private fun SearchContent(
     state: SearchUiState,
+    showSearchHistory: Boolean,
+    showHotSearch: Boolean,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onSourceSelected: (SourceId) -> Unit,
@@ -251,6 +258,8 @@ private fun SearchContent(
                     history = state.searchHistory,
                     hotSearchWords = state.hotSearchWords,
                     isLoadingHotSearch = state.isLoadingHotSearch,
+                    showSearchHistory = showSearchHistory,
+                    showHotSearch = showHotSearch,
                     onSuggestionClick = handleSuggestion,
                     onClearHistory = onClearHistory,
                     modifier = Modifier.weight(1f),
@@ -263,6 +272,8 @@ private fun SearchContent(
                     history = state.searchHistory,
                     hotSearchWords = state.hotSearchWords,
                     isLoadingHotSearch = state.isLoadingHotSearch,
+                    showSearchHistory = showSearchHistory,
+                    showHotSearch = showHotSearch,
                     onSuggestionClick = handleSuggestion,
                     onClearHistory = onClearHistory,
                     empty = true,
@@ -292,6 +303,8 @@ private fun SearchLanding(
     history: List<String>,
     hotSearchWords: List<String>,
     isLoadingHotSearch: Boolean,
+    showSearchHistory: Boolean,
+    showHotSearch: Boolean,
     onSuggestionClick: (String) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
@@ -389,7 +402,7 @@ private fun SearchLanding(
                 }
             }
         }
-        if (history.isNotEmpty()) {
+        if (showSearchHistory && history.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -414,34 +427,36 @@ private fun SearchLanding(
                 )
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (hotSearchWords.isNotEmpty()) {
-                            R.string.search_hot_title
-                        } else {
-                            R.string.search_try_these
-                        },
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                if (isLoadingHotSearch) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
+        if (showHotSearch) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (hotSearchWords.isNotEmpty()) {
+                                R.string.search_hot_title
+                            } else {
+                                R.string.search_try_these
+                            },
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (isLoadingHotSearch) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
                 }
+                SuggestionRow(
+                    suggestions = if (hotSearchWords.isNotEmpty()) hotSearchWords else suggestions,
+                    onSuggestionClick = onSuggestionClick,
+                )
             }
-            SuggestionRow(
-                suggestions = if (hotSearchWords.isNotEmpty()) hotSearchWords else suggestions,
-                onSuggestionClick = onSuggestionClick,
-            )
         }
     }
 }

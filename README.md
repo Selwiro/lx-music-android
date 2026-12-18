@@ -12,6 +12,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - **M1.2 搜索扩展（T013）**已实现：KW/KG/TX/WY/MG 五个平台的原生搜索适配器、搜索结果来源切换、分页搜索，以及与来源相关的曲目元数据传递。
 - **M1.2 搜索历史与热门搜索（T014）**已实现：KW/KG/TX/WY/MG 原生热搜词接口、当前平台热门搜索、持久化搜索历史、去重/上限/清空和静态建议回退。
 - **M1.2 全来源聚合搜索（T015）**已实现：来源 chips 增加“全部来源”，并发查询五个平台并交错合并首屏结果，混合结果卡片显示曲目来源。
+- **M1.2 核心设置与主题偏好（T016）**已实现：设置页可从“我的”进入，支持跟随系统/浅色/深色主题、搜索页热搜与历史显示开关、自定义音源入口和关于/版本信息；主题与开关均持久化。
 - **界面视觉重构（T012）**已完成：跟随系统明暗的自定义 Material 3 配色、氛围渐变背景、封面式渐变占位图、悬浮迷你播放条、沉浸式播放页、真实播放进度与队列/搜索/我的/音源页面统一视觉。
 - M1.2 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
@@ -23,6 +24,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 全来源聚合：`AggregateSearch` 并发查询五个来源，单次聚合页按来源数量分配小页并交错合并结果，任何来源仍有下一页时继续加载；单个来源失败时保留成功来源，全部失败才返回错误。混合结果卡片在歌手/专辑前显示来源名称。
 - 多平台搜索适配器：`core:source` 提供 KW/KG/TX/WY/MG 的独立原生适配器；TX 发送当前 `zzc` 签名请求，MG 发送带 MD5 签名的移动端请求，WY 使用公开搜索端点，搜索结果映射为 `MusicTrack`/`TrackId`；各适配器同时提供热搜词接口。
 - 搜索历史与热搜词：`SearchHistoryRepository` 通过 SharedPreferences 保存最近 10 条去重搜索历史，支持清空；`SearchViewModel` 在初始化/切换来源时加载当前平台热搜词、记录搜索词，并在热搜失败时回退到内置建议词。
+- 设置与主题：`UserSettingsRepository` 持久化主题模式和两个搜索显示开关；`MainActivity` 在根节点应用主题并同步系统栏图标明暗。设置页提供外观、搜索、音源与关于四个区域，版本来自 `BuildConfig.VERSION_NAME`。
 - 播放参数来源字段：`MusicTrack.extra` 携带 `hash`、`strMediaMid`、`albumMid`、`songId`、`copyrightId`、`lrcUrl` 等来源字段，并在生成旧版 `musicInfo` 时合并，支持自定义源按平台解析 URL。
 - 自定义源管理：文件选择器导入、粘贴导入、头部注释元数据解析、本地持久化、活动源切换/删除、QuickJS 加载与能力展示、错误重试。
 - 单曲播放链路：搜索结果点击 → 活动自定义源 `musicUrl` → 解析 URL → Media3 `PlaybackService`；无活动源、源不支持、无共同音质、解析/播放错误展示。
@@ -35,7 +37,8 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 ### 尚未实现
 
 - 歌单/排行榜读取、自建播放列表、本地音乐、歌词、评论、同步、备份导入导出、桌面歌词。
-- 单独的“加入当前队列/下一首播放”入口；跨源回退、URL 缓存、音质设置、定时、倍速、完整设置 UI。
+- 单独的“加入当前队列/下一首播放”入口；跨源回退、URL 缓存、音质设置、定时、倍速。
+- 当前设置页覆盖主题、搜索显示开关、音源入口与版本；播放、缓存、歌词、通知等设置将随对应功能接入。
 - 系统媒体通知/蓝牙媒体按键与应用队列的上一首/下一首联动（当前由应用内 UI 控制）。
 - 真实第三方自定义源脚本的全量兼容回归，以及 `formData`、`binary` 等脚本桥能力。
 - 运行时 `POST_NOTIFICATIONS` 权限请求 UI；手动/仪器测试通过 `UiAutomation` 授权。
@@ -80,7 +83,7 @@ Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 
 当前测试规模（2026-12-18）：
 
-- app 单元测试 44 个通过；core:source 固定测试 14 个通过，另有 10 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，搜索与热搜的 KW/KG/TX/WY/MG 检查均通过）。
+- app 单元测试 46 个通过；core:source 固定测试 14 个通过，另有 10 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，搜索与热搜的 KW/KG/TX/WY/MG 检查均通过）。
 - app 仪器测试 5 个通过；core:script 仪器测试 3 个通过。
 - 仪器测试平台：Android 14（API 34）arm64 模拟器。
 
@@ -93,9 +96,11 @@ app/                              原生 Android 应用
   src/main/kotlin/com/selwiro/lxmusic/
     MainActivity.kt / LxMusicApplication.kt
     data/search/                  搜索仓库、平台路由与搜索历史持久化
+    data/settings/                主题模式与搜索显示开关持久化
     data/source/                  自定义源脚本解析、文件存储、QuickJS 加载仓库
     data/playback/                曲目→脚本参数映射、播放队列、MediaController 播放控制
     feature/search/               搜索 ViewModel / UiState
+    feature/settings/             设置 ViewModel / UiState
     feature/source/               自定义源管理 ViewModel / UiState
     feature/player/               播放状态 ViewModel
     playback/PlaybackService.kt   Media3 MediaSessionService
@@ -153,6 +158,16 @@ legacy-rn/                        旧 React Native 源码归档，不参与构�
 - 新增 `AggregateSearchTest` 覆盖并发合并、交错排序、总量求和、各来源仍有下一页时继续加载、全部分页结束停止加载、部分来源失败保留成功来源、全部失败抛错；`SearchViewModelTest` 覆盖选择全部来源后按当前查询重新搜索。`SearchPage` 增加显式 `hasMore` 字段以支持聚合分页语义，既有单个来源默认行为保持不变。
 - 手动模拟器验证（Android 14，arm64，深色）：选择“全部来源”后落地页回退静态建议；点击“周杰伦”触发聚合搜索，摘要显示“全部来源 · 共 5219 首”，首屏卡片依次来自酷我、酷狗、QQ 音乐、网易云音乐并显示各自来源标签，随后继续展示其他来源；混合结果卡片布局与单来源一致。
 - 手动验证未逐页点击“加载更多”；聚合分页的 `hasMore`、请求页码和每来源小页逻辑由单元测试覆盖，复用既有搜索页加载更多交互。
+
+### 核心设置与主题验证（T016）
+
+- 自动检查：`./gradlew testDebugUnitTest lintDebug assembleDebug :core:script:connectedDebugAndroidTest :app:connectedDebugAndroidTest` 通过；app 单元测试 46 个、core:source 固定测试 14 个、app 仪器测试 5 个、core:script 仪器测试 3 个通过；lint 0 error、13 warning。
+- 新增 `SettingsViewModelTest` 覆盖初始设置状态以及主题/两个搜索显示开关更新。
+- 手动模拟器验证（Android 14，arm64）：
+  - 系统浅色、模式为“跟随系统”时应用为浅色；选择“深色”后即时切换，`user_settings.xml` 写入 `theme_mode=DARK`，强制停止重启后系统仍为浅色但应用保持深色。
+  - 选择“浅色”并将系统切到深色后应用仍保持浅色（`theme_mode=LIGHT`）；选择“跟随系统”并在系统深色下恢复为深色。
+  - 通过 KW 热搜词生成历史后，在设置页关闭“显示热门搜索”和“显示搜索历史”；返回搜索页后两个区域均隐藏，强制停止重启后仍隐藏。重新开启后两个区域恢复显示，偏好文件中的两个布尔值同步变化。
+  - “自定义音源”入口可进入既有音源管理页；“关于”显示版本 `0.1.0-M0`。
 
 ## M1.1 验证
 

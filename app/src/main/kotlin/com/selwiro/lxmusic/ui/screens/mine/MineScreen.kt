@@ -45,6 +45,7 @@ import com.selwiro.lxmusic.ui.components.ScreenHeader
 @Composable
 fun MineScreen(
     onOpenCustomSources: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -122,6 +123,8 @@ fun MineScreen(
                     title = stringResource(R.string.mine_feature_settings),
                     iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.weight(1f),
+                    subtitle = stringResource(R.string.settings_subtitle),
+                    onClick = onOpenSettings,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
@@ -213,10 +216,19 @@ private fun FeatureCard(
     title: String,
     iconContainerColor: Color,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
     icon: @Composable () -> Unit,
 ) {
+    val clickModifier = if (onClick != null) {
+        Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
     Card(
-        modifier = modifier,
+        modifier = modifier.then(clickModifier),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -246,7 +258,7 @@ private fun FeatureCard(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = stringResource(R.string.mine_coming_soon),
+                text = subtitle ?: stringResource(R.string.mine_coming_soon),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

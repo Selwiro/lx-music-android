@@ -56,10 +56,12 @@ import com.selwiro.lxmusic.ui.screens.mine.MineScreen
 import com.selwiro.lxmusic.ui.screens.player.PlayerScreen
 import com.selwiro.lxmusic.ui.screens.player.QueueScreen
 import com.selwiro.lxmusic.ui.screens.search.SearchScreen
+import com.selwiro.lxmusic.ui.screens.settings.SettingsScreen
 import com.selwiro.lxmusic.ui.screens.source.CustomSourcesScreen
 import com.selwiro.lxmusic.ui.theme.AppBackground
 
 private const val CUSTOM_SOURCES_ROUTE = "custom_sources"
+private const val SETTINGS_ROUTE = "settings"
 private const val PLAYER_ROUTE = "player"
 private const val QUEUE_ROUTE = "queue"
 
@@ -77,6 +79,7 @@ fun LxMusicApp() {
     val showTopBar = currentDestination == null && currentRoute != PLAYER_ROUTE
     val titleRes = when (currentRoute) {
         CUSTOM_SOURCES_ROUTE -> R.string.custom_sources_title
+        SETTINGS_ROUTE -> R.string.settings_title
         QUEUE_ROUTE -> R.string.queue_title
         PLAYER_ROUTE -> R.string.player_title
         else -> R.string.app_name
@@ -189,6 +192,11 @@ fun LxMusicApp() {
                                         launchSingleTop = true
                                     }
                                 },
+                                onOpenSettings = {
+                                    navController.navigate(SETTINGS_ROUTE) {
+                                        launchSingleTop = true
+                                    }
+                                },
                             )
                             else -> PlaceholderScreen(destination = destination)
                         }
@@ -196,6 +204,15 @@ fun LxMusicApp() {
                 }
                 composable(route = CUSTOM_SOURCES_ROUTE) {
                     CustomSourcesScreen()
+                }
+                composable(route = SETTINGS_ROUTE) {
+                    SettingsScreen(
+                        onOpenCustomSources = {
+                            navController.navigate(CUSTOM_SOURCES_ROUTE) {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
                 }
                 composable(route = PLAYER_ROUTE) {
                     PlayerScreen(
