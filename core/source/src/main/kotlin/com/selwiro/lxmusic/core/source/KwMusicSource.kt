@@ -1,7 +1,9 @@
 package com.selwiro.lxmusic.core.source
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -72,21 +74,23 @@ class KwMusicSource(
             throw MusicSourceException("KW search request failed", error)
         }
 
-        return response.use { httpResponse ->
-            if (!httpResponse.isSuccessful) {
-                throw MusicSourceException("KW search returned HTTP ${httpResponse.code}")
-            }
-            val body = try {
-                httpResponse.body.string()
-            } catch (error: IOException) {
-                throw MusicSourceException("Failed to read KW search response", error)
-            }
-            try {
-                parseSearchPage(body, page, limit)
-            } catch (error: MusicSourceException) {
-                throw error
-            } catch (error: Exception) {
-                throw MusicSourceException("Malformed KW search response", error)
+        return withContext(Dispatchers.IO) {
+            response.use { httpResponse ->
+                if (!httpResponse.isSuccessful) {
+                    throw MusicSourceException("KW search returned HTTP ${httpResponse.code}")
+                }
+                val body = try {
+                    httpResponse.body.string()
+                } catch (error: IOException) {
+                    throw MusicSourceException("Failed to read KW search response", error)
+                }
+                try {
+                    parseSearchPage(body, page, limit)
+                } catch (error: MusicSourceException) {
+                    throw error
+                } catch (error: Exception) {
+                    throw MusicSourceException("Malformed KW search response", error)
+                }
             }
         }
     }

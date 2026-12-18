@@ -7,8 +7,7 @@
     <string name="nav_mine">Mine</string>
     <string name="m0_placeholder">M0 native shell. Features will be added in later milestones.</string>
     <string name="mini_player_title">Nothing playing</string>
-    <string name="mini_player_subtitle">Playback arrives in M0/M1</string>
-    <string name="mini_player_play">Play</string>
+    <string name="mini_player_subtitle">Choose a song from Search to start playback</string>
     <string name="search_hint">Search songs</string>
     <string name="search_clear">Clear search</string>
     <string name="search_loading">Searching…</string>
@@ -45,4 +44,11 @@
     <string name="custom_sources_delete_title">Delete custom source?</string>
     <string name="custom_sources_delete_message">This removes "%1$s" and its script permanently.</string>
     <string name="custom_sources_unnamed">Unnamed custom source</string>
+    <string name="player_title">Now playing</string>
+    <string name="player_no_track">Nothing playing</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_resolving_url">Resolving playback URL…</string>
+    <string name="player_error">Playback failed</string>
+    <string name="search_playback_error">Unable to play</string>
 </resources>

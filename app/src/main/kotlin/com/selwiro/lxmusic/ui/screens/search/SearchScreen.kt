@@ -1,5 +1,6 @@
 package com.selwiro.lxmusic.ui.screens.search
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ fun SearchScreen(
         onSearch = viewModel::search,
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
+        onTrackClick = viewModel::play,
         modifier = modifier,
     )
 }
@@ -75,6 +77,7 @@ private fun SearchContent(
     onSearch: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
+    onTrackClick: (MusicTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
@@ -116,6 +119,19 @@ private fun SearchContent(
             ),
         )
 
+        if (state.playbackError != null) {
+            PlaybackErrorBanner(
+                message = state.playbackError,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+
+        val handleTrackClick: (MusicTrack) -> Unit = { track ->
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            onTrackClick(track)
+        }
+
         when {
             state.isLoading && state.items.isEmpty() -> {
                 LoadingState(modifier = Modifier.weight(1f))
@@ -150,6 +166,7 @@ private fun SearchContent(
                     state = state,
                     onLoadMore = onLoadMore,
                     onRetry = onRetry,
+                    onTrackClick = handleTrackClick,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -162,6 +179,7 @@ private fun SearchResults(
     state: SearchUiState,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
+    onTrackClick: (MusicTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -186,7 +204,10 @@ private fun SearchResults(
             items = state.items,
             key = { it.id.value },
         ) { track ->
-            SearchTrackCard(track = track)
+            SearchTrackCard(
+                track = track,
+                onClick = { onTrackClick(track) },
+            )
         }
 
         if (state.errorMessage != null) {
@@ -219,10 +240,13 @@ private fun SearchResults(
 @Composable
 private fun SearchTrackCard(
     track: MusicTrack,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -398,6 +422,34 @@ private fun InlineError(
             TextButton(onClick = onRetry) {
                 Text(text = stringResource(R.string.search_retry))
             }
+        }
+    }
+}
+
+@Composable
+private fun PlaybackErrorBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(
+                text = stringResource(R.string.search_playback_error),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

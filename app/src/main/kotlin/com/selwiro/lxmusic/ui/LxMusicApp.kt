@@ -37,14 +37,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.selwiro.lxmusic.R
+import com.selwiro.lxmusic.feature.player.PlayerViewModel
 import com.selwiro.lxmusic.ui.components.MiniPlayerBar
 import com.selwiro.lxmusic.ui.navigation.TopLevelDestination
 import com.selwiro.lxmusic.ui.screens.mine.MineScreen
+import com.selwiro.lxmusic.ui.screens.player.PlayerScreen
 import com.selwiro.lxmusic.ui.screens.search.SearchScreen
 import com.selwiro.lxmusic.ui.screens.source.CustomSourcesScreen
 
 private const val CUSTOM_SOURCES_ROUTE = "custom_sources"
+private const val PLAYER_ROUTE = "player"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,16 +60,19 @@ fun LxMusicApp() {
     val currentDestination = TopLevelDestination.entries.firstOrNull { it.route == currentRoute }
         ?: if (currentRoute == null) TopLevelDestination.Search else null
     val isTopLevel = currentDestination != null
+    val playerViewModel: PlayerViewModel = hiltViewModel()
+    val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
+    val titleRes = currentDestination?.labelRes ?: when (currentRoute) {
+        PLAYER_ROUTE -> R.string.player_title
+        CUSTOM_SOURCES_ROUTE -> R.string.custom_sources_title
+        else -> R.string.app_name
+    }
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Text(
-                        text = stringResource(
-                            currentDestination?.labelRes ?: R.string.custom_sources_title,
-                        ),
-                    )
+                    Text(text = stringResource(titleRes))
                 },
                 navigationIcon = {
                     if (!isTopLevel) {
@@ -81,7 +89,15 @@ fun LxMusicApp() {
         bottomBar = {
             if (isTopLevel) {
                 Column {
-                    MiniPlayerBar()
+                    MiniPlayerBar(
+                        state = playbackState,
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onOpenPlayer = {
+                            navController.navigate(PLAYER_ROUTE) {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
                     NavigationBar {
                         TopLevelDestination.entries.forEach { destination ->
                             NavigationBarItem(
@@ -133,6 +149,12 @@ fun LxMusicApp() {
             }
             composable(route = CUSTOM_SOURCES_ROUTE) {
                 CustomSourcesScreen()
+            }
+            composable(route = PLAYER_ROUTE) {
+                PlayerScreen(
+                    state = playbackState,
+                    onTogglePlayPause = playerViewModel::togglePlayPause,
+                )
             }
         }
     }

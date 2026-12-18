@@ -1,9 +1,12 @@
 package com.selwiro.lxmusic.feature.search
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selwiro.lxmusic.core.source.MusicSource
 import com.selwiro.lxmusic.core.source.MusicSources
+import com.selwiro.lxmusic.core.source.MusicTrack
+import com.selwiro.lxmusic.data.playback.TrackPlaybackController
 import com.selwiro.lxmusic.data.search.MusicSearchRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -18,11 +21,13 @@ import javax.inject.Inject
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: MusicSearchRepository,
+    private val playbackController: TrackPlaybackController,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     private var activeJob: Job? = null
+    private var playJob: Job? = null
 
     fun onQueryChange(query: String) {
         activeJob?.cancel()
@@ -41,6 +46,7 @@ class SearchViewModel @Inject constructor(
                 isLoadingMore = false,
                 hasSearched = true,
                 errorMessage = null,
+                playbackError = null,
                 page = 0,
                 total = 0,
                 hasMore = false,
@@ -71,13 +77,14 @@ class SearchViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                Log.w(TAG, "Search failed for query '$query'", error)
                 _uiState.update { current ->
                     if (current.query.trim() != query) {
                         current
                     } else {
                         current.copy(
                             isLoading = false,
-                            errorMessage = error.message ?: "Search failed",
+                            errorMessage = error.message ?: error.javaClass.simpleName,
                         )
                     }
                 }
@@ -117,13 +124,14 @@ class SearchViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                Log.w(TAG, "Load more failed for query '$query'", error)
                 _uiState.update { current ->
                     if (current.query.trim() != query) {
                         current
                     } else {
                         current.copy(
                             isLoadingMore = false,
-                            errorMessage = error.message ?: "Failed to load more",
+                            errorMessage = error.message ?: error.javaClass.simpleName,
                         )
                     }
                 }
@@ -135,7 +143,24 @@ class SearchViewModel @Inject constructor(
         if (_uiState.value.items.isEmpty()) search() else loadMore()
     }
 
+    fun play(track: MusicTrack) {
+        playJob?.cancel()
+        _uiState.update { it.copy(playbackError = null) }
+        playJob = viewModelScope.launch {
+            try {
+                playbackController.play(track)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(playbackError = error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }
+    }
+
     companion object {
+        private const val TAG = "SearchViewModel"
         const val PAGE_SIZE = MusicSource.DEFAULT_SEARCH_LIMIT
     }
 }

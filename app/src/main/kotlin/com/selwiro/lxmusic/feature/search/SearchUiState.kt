@@ -12,4 +12,5 @@ data class SearchUiState(
     val page: Int = 0,
     val total: Int = 0,
     val hasMore: Boolean = false,
+    val playbackError: String? = null,
 )

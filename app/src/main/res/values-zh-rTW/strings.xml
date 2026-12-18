@@ -7,8 +7,7 @@
     <string name="nav_mine">我的</string>
     <string name="m0_placeholder">M0 原生工程骨架，功能將在後續里程碑接入</string>
     <string name="mini_player_title">尚未播放</string>
-    <string name="mini_player_subtitle">播放功能將在 M0/M1 接入</string>
-    <string name="mini_player_play">播放</string>
+    <string name="mini_player_subtitle">從搜尋頁選歌開始播放</string>
     <string name="search_hint">搜尋歌曲</string>
     <string name="search_clear">清除搜尋</string>
     <string name="search_loading">正在搜尋…</string>
@@ -45,4 +44,11 @@
     <string name="custom_sources_delete_title">刪除自訂源？</string>
     <string name="custom_sources_delete_message">將刪除「%1$s」及其腳本，且無法復原。</string>
     <string name="custom_sources_unnamed">未命名自訂源</string>
+    <string name="player_title">正在播放</string>
+    <string name="player_no_track">還沒有播放中的歌曲</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暫停</string>
+    <string name="player_resolving_url">正在取得播放位址…</string>
+    <string name="player_error">播放失敗</string>
+    <string name="search_playback_error">無法播放</string>
 </resources>

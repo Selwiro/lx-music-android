@@ -7,11 +7,17 @@ import com.selwiro.lxmusic.core.source.MusicTrack
 import com.selwiro.lxmusic.core.source.SearchPage
 import com.selwiro.lxmusic.core.source.SourceId
 import com.selwiro.lxmusic.core.source.TrackId
+import com.selwiro.lxmusic.data.playback.PlaybackState
+import com.selwiro.lxmusic.data.playback.TrackPlaybackController
+import com.selwiro.lxmusic.data.playback.TrackPlaybackException
 import com.selwiro.lxmusic.data.search.MusicSearchRepository
 import com.selwiro.lxmusic.util.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -23,6 +29,7 @@ class SearchViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var repository: FakeSearchRepository
+    private lateinit var playbackController: FakeTrackPlaybackController
     private lateinit var viewModel: SearchViewModel
 
     @Before
@@ -34,7 +41,8 @@ class SearchViewModelTest {
                 else -> error("unexpected page $page")
             }
         }
-        viewModel = SearchViewModel(repository)
+        playbackController = FakeTrackPlaybackController()
+        viewModel = SearchViewModel(repository, playbackController)
     }
 
     @Test
@@ -84,7 +92,7 @@ class SearchViewModelTest {
         repository = FakeSearchRepository { _, _, _, _ ->
             throw MusicSourceException("KW search request failed")
         }
-        viewModel = SearchViewModel(repository)
+        viewModel = SearchViewModel(repository, playbackController)
 
         viewModel.onQueryChange("周杰伦")
         viewModel.search()
@@ -123,6 +131,30 @@ class SearchViewModelTest {
         assertFalse(state.isLoading)
     }
 
+    @Test
+    fun playDelegatesToPlaybackController() {
+        val track = track("1")
+
+        viewModel.play(track)
+        advanceUntilIdle()
+
+        assertEquals(listOf(track), playbackController.played)
+        assertNull(viewModel.uiState.value.playbackError)
+    }
+
+    @Test
+    fun playFailureIsExposedToTheSearchScreen() {
+        playbackController.failure = TrackPlaybackException("No active custom source")
+
+        viewModel.play(track("1"))
+        advanceUntilIdle()
+
+        assertEquals(
+            "No active custom source",
+            viewModel.uiState.value.playbackError,
+        )
+    }
+
     private fun advanceUntilIdle() {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
     }
@@ -149,6 +181,23 @@ class SearchViewModelTest {
         coverUrl = null,
         qualities = listOf(AudioQuality.STANDARD_128),
     )
+}
+
+private class FakeTrackPlaybackController : TrackPlaybackController {
+    private val _state = MutableStateFlow(PlaybackState())
+    override val state: StateFlow<PlaybackState> = _state
+    val played = mutableListOf<MusicTrack>()
+    var failure: Throwable? = null
+
+    override suspend fun play(track: MusicTrack) {
+        failure?.let { throw it }
+        played += track
+        _state.value = PlaybackState(currentTrack = track)
+    }
+
+    override suspend fun togglePlayPause() = Unit
+
+    override suspend fun stop() = Unit
 }
 
 private class FakeSearchRepository(
