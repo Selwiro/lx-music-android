@@ -7,7 +7,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 应用 ID：`com.selwiro.lxmusic`（新应用身份，不覆盖安装旧版）
 - 最低系统：Android 6.0（API 23）
 - 编译/目标 SDK：compileSdk 37，targetSdk 36
-- 当前为 **M0 阶段**：原生工程骨架、Material 3 主题和 4 个顶层入口已完成；播放、搜索等仍是原型/占位，不是可用音乐应用。
+- 当前为 **M0 阶段**：原生工程骨架、Material 3 主题、4 个顶层入口、QuickJS 自定义源运行时和 Media3 后台播放原型已完成；搜索/播放界面仍为占位，不是可用音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
 
 ## 工程环境
@@ -36,6 +36,10 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
 ./gradlew lintDebug
+
+# 需要已连接的 Android 设备或模拟器
+./gradlew :core:script:connectedDebugAndroidTest
+./gradlew :app:connectedDebugAndroidTest
 ```
 
 Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
@@ -55,10 +59,32 @@ app/                         原生 Android 应用
       ui/LxMusicApp.kt       Material 3 外壳、导航、迷你播放条占位
       ui/navigation/         4 个顶层目的地
       ui/theme/              Material 3 主题与动态取色
+      playback/PlaybackService.kt
+                             Media3 MediaSessionService 播放原型
   src/main/res/              中文、繁体中文、英文字符串与启动资源
+  src/debug/assets/smoke_tone.wav
+                             仅调试包包含的播放验证音频
+core/script/                 QuickJS 自定义源脚本运行时（Kotlin 宿主）
 gradle/libs.versions.toml    版本目录
 legacy-rn/                   旧 React Native 源码归档，不参与构建
 ```
+
+## M0 验证
+
+### QuickJS 自定义源脚本
+
+- `./gradlew :core:script:connectedDebugAndroidTest`
+- Android 14（API 34）arm64 模拟器：3 个仪器测试通过。
+- 覆盖：旧版 preload 初始化、`kw`/`musicUrl`/`128k` 能力声明、脚本经原生 OkHttp 桥访问测试服务器并返回播放 URL、脚本 reject 的错误回传、未初始化时的加载超时。
+- 详细边界见 [`core/script/README.md`](core/script/README.md)。
+
+### Media3 后台播放
+
+- `./gradlew :app:connectedDebugAndroidTest`
+- Android 14（API 34）arm64 模拟器：1 个仪器测试通过。
+- 覆盖：`PlaybackService` 提供 Media3 会话；播放本地 smoke 音频后按 Home 切到后台仍保持播放；系统媒体通知出现且带媒体操作；暂停、继续、停止；清理通知。
+- `PlaybackService` 使用 `ExoPlayer`、音频焦点处理、`handleAudioBecomingNoisy`、唤醒模式和 Media3 默认通知；清单包含媒体播放前台服务权限和 `MediaButtonReceiver`。
+- 运行时 `POST_NOTIFICATIONS` 授权流程尚未接入 UI；测试通过 UiAutomation 授权。实际界面触发播放和队列解析属于 M1。
 
 ## 设计边界
 
