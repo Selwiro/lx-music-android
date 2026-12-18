@@ -20,8 +20,9 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - **M1.2 播放增强（T021）**已实现：搜索结果支持“下一首播放/加入播放队列”，队列与模式持久化并可在重启后恢复；设置页可选播放音质；播放 URL 写入本地缓存并支持回退；Android 13+ 首次播放时请求通知权限。
 - **M1.2 系统媒体控制（T022）**已实现：系统媒体通知提供上一首/下一首按钮，蓝牙/耳机媒体按键的上一首/下一首接入应用队列；播放/暂停继续由 Media3 默认处理。
 - **M1.2 自适应布局（T023）**已实现：按 Material 3 `WindowSizeClass` 在紧凑屏使用底部导航、中等屏使用 NavigationRail、宽屏使用 PermanentNavigationDrawer；宽屏播放页改为封面/信息与进度/控制的双栏布局。
+- **M1.2 最终验收（T024）**已完成：完整自动化测试、五平台真实网络检查、Debug/Release 构建与设备冒烟回归通过；验收范围与保留边界见下文。
 - **界面视觉重构（T012）**已完成：跟随系统明暗的自定义 Material 3 配色、氛围渐变背景、封面式渐变占位图、悬浮迷你播放条、沉浸式播放页、真实播放进度与队列/搜索/我的/音源页面统一视觉。
-- M1.2 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
+- M1.2 目标范围已于 2026-12-19 通过最终验收；未纳入本轮验收的扩展项与 M2/M3 能力尚未实现，当前仍不是功能完整的音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
 
 ### 已实现
@@ -248,6 +249,14 @@ legacy-rn/                        旧 React Native 源码归档，不参与构�
   - 宽屏播放页显示 [双栏布局](../docs/assets/ui-player-wide.png)：左侧封面/曲名/队列位置，右侧进度、播放控制与“播放队列/歌词”入口；恢复默认尺寸后播放页仍为单栏。
 - 当前限制：详情页与播放页隐藏侧边导航（使用顶部返回）；宽屏下仅播放页采用双栏，搜索/歌单/排行榜/设置等内容仍为单栏；内容未设置最大宽度约束；自适应状态尚未增加 Compose UI 自动化测试。
 
+### M1.2 最终验收（T024）
+
+- 验收范围：M1.2 的五平台搜索与来源切换、搜索历史/热门与聚合搜索、排行榜、推荐歌单、基础音乐库与自建歌单、歌词、设置/主题/音质、播放增强（队列追加/持久化、音质、缓存回退、通知权限、系统媒体控制）与自适应布局。
+- 自动化：`./gradlew testDebugUnitTest lintDebug assembleDebug :core:script:connectedDebugAndroidTest :app:connectedDebugAndroidTest` 通过；app 单元测试 77 个、core:source 固定测试 33 个、app 仪器测试 5 个、core:script 仪器测试 3 个通过；lint 0 error、13 warning。
+- 真实网络：`LX_LIVE_SOURCE_CHECK=1 ./gradlew :core:source:testDebugUnitTest --rerun-tasks` 通过；core:source 58 个测试全部执行并通过（含搜索/热搜/榜单/歌单/歌词的 KW/KG/TX/WY/MG 可选检查）。
+- 构建：`:app:assembleDebug` 与 `:app:assembleRelease` 均成功；Release 生成未签名 `app-release-unsigned.apk`（未配置发布签名）。
+- 设备冒烟（Android 14 API 34 arm64 模拟器，深色，临时合成测试源）：搜索 `Jay`（KW）返回 3292 首并播放；媒体会话进入 `PLAYING(3)`；从播放页进入歌词页并加载《夜曲》真实歌词；自动切到第 3/30 首后强制停止重启，队列与当前曲目《夜曲》恢复。各功能任务的专项手动验证（队列菜单、320K 音质、缓存回退、通知权限、通知/媒体按键、三档宽度布局）均已记录在上文对应章节。
+- 结论：M1.2 目标范围验收通过。保留边界：平台歌单分类/标签/排序/批量操作、实时跨源解析回退、播放位置恢复、缓存管理 UI、逐字歌词/跳转/字号、本地音乐、评论、同步/备份、完整设置页、蓝牙硬件实体按键与内容页宽屏双栏仍未实现。
 ## M1.1 验证
 
 - 自动化：`SingleTrackPlaybackTest` 覆盖“导入自定义源 → 启用 → 解析脚本返回的 URL → Media3 播放/暂停/继续”；`KwMusicSourceAndroidTest` 覆盖主线程协程恢复时不在主线程读取网络响应。
