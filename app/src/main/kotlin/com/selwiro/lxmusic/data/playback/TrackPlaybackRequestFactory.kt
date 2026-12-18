@@ -21,7 +21,11 @@ data class PlaybackRequest(
 object TrackPlaybackRequestFactory {
     private const val ACTION_MUSIC_URL = "musicUrl"
 
-    fun create(track: MusicTrack, capabilities: ScriptInitInfo): PlaybackRequest {
+    fun create(
+        track: MusicTrack,
+        capabilities: ScriptInitInfo,
+        preferredQuality: AudioQuality? = null,
+    ): PlaybackRequest {
         val sourceId = track.id.source.value
         val sourceCapabilities = capabilities.sources[sourceId]
             ?: throw TrackPlaybackException("The active custom source does not support '$sourceId'")
@@ -30,7 +34,10 @@ object TrackPlaybackRequestFactory {
         }
 
         val availableQualities = track.qualities.map { it.id }.toSet()
-        val quality = sourceCapabilities.qualities.firstOrNull { it in availableQualities }
+        val preferredId = preferredQuality?.id
+        val quality = preferredId
+            ?.takeIf { it in sourceCapabilities.qualities && it in availableQualities }
+            ?: sourceCapabilities.qualities.firstOrNull { it in availableQualities }
             ?: throw TrackPlaybackException("No shared quality is available for this track")
 
         return PlaybackRequest(

@@ -31,12 +31,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -51,6 +54,9 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +102,8 @@ fun SearchScreen(
         onSearch = viewModel::search,
         onSourceSelected = viewModel::onSourceSelected,
         onPlayAll = viewModel::playAll,
+        onPlayNext = viewModel::playNext,
+        onAddToQueue = viewModel::addToQueue,
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
         onClearHistory = viewModel::clearSearchHistory,
@@ -113,6 +121,8 @@ private fun SearchContent(
     onSearch: () -> Unit,
     onSourceSelected: (SourceId) -> Unit,
     onPlayAll: () -> Unit,
+    onPlayNext: (MusicTrack) -> Unit,
+    onAddToQueue: (MusicTrack) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onClearHistory: () -> Unit,
@@ -287,6 +297,8 @@ private fun SearchContent(
                     sourceName = selectedSourceName,
                     showTrackSource = state.selectedSource == MusicSources.ALL,
                     onPlayAll = handlePlayAll,
+                    onPlayNext = onPlayNext,
+                    onAddToQueue = onAddToQueue,
                     onLoadMore = onLoadMore,
                     onRetry = onRetry,
                     onTrackClick = handleTrackClick,
@@ -491,6 +503,8 @@ private fun SearchResults(
     sourceName: String,
     showTrackSource: Boolean,
     onPlayAll: () -> Unit,
+    onPlayNext: (MusicTrack) -> Unit,
+    onAddToQueue: (MusicTrack) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onTrackClick: (MusicTrack) -> Unit,
@@ -544,6 +558,8 @@ private fun SearchResults(
                 track = track,
                 showTrackSource = showTrackSource,
                 onClick = { onTrackClick(track) },
+                onPlayNext = { onPlayNext(track) },
+                onAddToQueue = { onAddToQueue(track) },
             )
         }
 
@@ -581,8 +597,11 @@ private fun SearchTrackCard(
     track: MusicTrack,
     showTrackSource: Boolean,
     onClick: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -655,13 +674,45 @@ private fun SearchTrackCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.queue_actions),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(R.string.queue_play_next)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onPlayNext()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(R.string.queue_add)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onAddToQueue()
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }

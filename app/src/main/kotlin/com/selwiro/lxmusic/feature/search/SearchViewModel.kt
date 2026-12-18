@@ -214,6 +214,36 @@ class SearchViewModel @Inject constructor(
         play(firstTrack)
     }
 
+    fun playNext(track: MusicTrack) {
+        _uiState.update { it.copy(playbackError = null) }
+        viewModelScope.launch {
+            try {
+                playbackController.playNextInQueue(track)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(playbackError = error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }
+    }
+
+    fun addToQueue(track: MusicTrack) {
+        _uiState.update { it.copy(playbackError = null) }
+        viewModelScope.launch {
+            try {
+                playbackController.appendToQueue(track)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(playbackError = error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }
+    }
+
     fun clearSearchHistory() {
         viewModelScope.launch {
             try {

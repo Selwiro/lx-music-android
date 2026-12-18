@@ -17,6 +17,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - **M1.2 推荐歌单读取与详情（T018）**已实现：“歌单”顶层页接入 KW/KG/TX/WY/MG 的推荐/热门歌单列表与歌单歌曲详情，支持切换来源、打开/返回歌单、播放单曲和播放全部；每来源最多 20 个推荐歌单，每歌单最多 100 首。
 - **M1.2 基础音乐库与自建播放列表（T019）**已实现：播放页可收藏当前歌曲或加入自建歌单，“我的”页接入我喜欢的音乐、最近播放和我的歌单；最近播放自动记录，自建歌单支持创建、重命名、删除、增删歌曲与播放，数据写入 `files/music_library.json` 并跨重启保留。
 - **M1.2 歌词读取、翻译与同步展示（T020）**已实现：KW/KG/TX/WY/MG 歌词读取与 LRC 解析，支持翻译/罗马音字段；播放页可进入歌词页，按进度高亮当前行并自动滚动，含加载/空/错误/重试状态。
+- **M1.2 播放增强（T021）**已实现：搜索结果支持“下一首播放/加入播放队列”，队列与模式持久化并可在重启后恢复；设置页可选播放音质；播放 URL 写入本地缓存并支持回退；Android 13+ 首次播放时请求通知权限。
 - **界面视觉重构（T012）**已完成：跟随系统明暗的自定义 Material 3 配色、氛围渐变背景、封面式渐变占位图、悬浮迷你播放条、沉浸式播放页、真实播放进度与队列/搜索/我的/音源页面统一视觉。
 - M1.2 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
@@ -28,11 +29,12 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 全来源聚合：`AggregateSearch` 并发查询五个来源，单次聚合页按来源数量分配小页并交错合并结果，任何来源仍有下一页时继续加载；单个来源失败时保留成功来源，全部失败才返回错误。混合结果卡片在歌手/专辑前显示来源名称。
 - 多平台搜索适配器：`core:source` 提供 KW/KG/TX/WY/MG 的独立原生适配器；TX 发送当前 `zzc` 签名请求，MG 发送带 MD5 签名的移动端请求，WY 使用公开搜索端点，搜索结果映射为 `MusicTrack`/`TrackId`；各适配器同时提供热搜词接口。
 - 搜索历史与热搜词：`SearchHistoryRepository` 通过 SharedPreferences 保存最近 10 条去重搜索历史，支持清空；`SearchViewModel` 在初始化/切换来源时加载当前平台热搜词、记录搜索词，并在热搜失败时回退到内置建议词。
-- 设置与主题：`UserSettingsRepository` 持久化主题模式和两个搜索显示开关；`MainActivity` 在根节点应用主题并同步系统栏图标明暗。设置页提供外观、搜索、音源与关于四个区域，版本来自 `BuildConfig.VERSION_NAME`。
+- 设置与主题：`UserSettingsRepository` 持久化主题模式、两个搜索显示开关和播放音质偏好；`MainActivity` 在根节点应用主题并同步系统栏图标明暗。设置页提供外观、搜索、音质、音源与关于区域，版本来自 `BuildConfig.VERSION_NAME`。
 - 排行榜：`MusicSource` 增加 `charts()` / `chartSongs()`，KW/KG/TX/WY/MG 适配器提供榜单入口和歌曲解析；`MusicCatalogRepository` 路由读取，`LeaderboardViewModel` 驱动 `LeaderboardScreen`（来源 chips、榜单 chips、榜单歌曲、播放/重试状态）。
 - 推荐歌单：`MusicSource` 增加 `recommendedPlaylists()` / `playlistSongs()`，五个适配器读取推荐/热门歌单与歌单歌曲；`SonglistViewModel` 驱动歌单列表和歌单详情（来源切换、返回、播放全部、加载/错误/重试）。
 - 音乐库与自建歌单：`FileMusicLibraryRepository` 持久化收藏、最近播放（最近 100 首）与自建歌单；`PlayerViewModel` 在曲目变化时记录最近播放，`PlayerScreen` 提供收藏和加入歌单入口；`LibraryViewModel` 驱动我喜欢的音乐、最近播放与我的歌单页面，歌单支持创建、重命名、删除、增删歌曲与播放。
 - 歌词：`core:source` 新增 `Lyrics`/`LyricLine`/`LrcParser`，五个平台适配器提供歌词读取（KW 解压解码、KG 搜索并下载、TX/WY 公开接口、MG 使用搜索/详情附带的 `lrcUrl`）；`PlayerScreen` 增加歌词入口，`LyricsViewModel`/`LyricsScreen` 高亮并自动滚动当前行。
+- 播放增强：`PlaybackQueue` 支持追加与下一首插入及快照恢复；`FilePlaybackStateStore` 将队列、当前项、重复/随机模式写入 `files/playback_state.json`，重启后恢复为暂停状态并可继续播放；`FilePlaybackUrlCache` 保存 24 小时内最多 200 条播放 URL，解析失败时按同曲目/同音质优先，其次同名同歌手跨来源回退；`PlayerViewModel` 推送设置页音质偏好，`TrackPlaybackRequestFactory` 在可用时优先使用；`LxMusicApp` 在播放开始时请求 `POST_NOTIFICATIONS`。
 - 播放参数来源字段：`MusicTrack.extra` 携带 `hash`、`strMediaMid`、`albumMid`、`songId`、`copyrightId`、`lrcUrl` 等来源字段，并在生成旧版 `musicInfo` 时合并，支持自定义源按平台解析 URL。
 - 自定义源管理：文件选择器导入、粘贴导入、头部注释元数据解析、本地持久化、活动源切换/删除、QuickJS 加载与能力展示、错误重试。
 - 单曲播放链路：搜索结果点击 → 活动自定义源 `musicUrl` → 解析 URL → Media3 `PlaybackService`；无活动源、源不支持、无共同音质、解析/播放错误展示。
@@ -45,11 +47,11 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 ### 尚未实现
 
 - 平台歌单分类/标签/排序、批量操作、本地音乐、评论、同步、备份导入导出、桌面歌词。
-- 单独的“加入当前队列/下一首播放”入口；跨源回退、URL 缓存、音质设置、定时、倍速。
-- 当前设置页覆盖主题、搜索显示开关、音源入口与版本；播放、缓存、通知等设置将随对应功能接入。
+- 跨源实时回退、播放位置恢复、定时、倍速。
+- 当前设置页覆盖主题、搜索显示开关、音质偏好、音源入口与版本；缓存管理、通知等设置将随对应功能接入。
 - 系统媒体通知/蓝牙媒体按键与应用队列的上一首/下一首联动（当前由应用内 UI 控制）。
 - 真实第三方自定义源脚本的全量兼容回归，以及 `formData`、`binary` 等脚本桥能力。
-- 运行时 `POST_NOTIFICATIONS` 权限请求 UI；手动/仪器测试通过 `UiAutomation` 授权。
+- 通知权限在 API 33+ 首次播放时请求一次；尚缺设置页权限状态与再次请求入口。
 - 真实专辑封面加载：当前搜索结果未提供封面，UI 使用本地生成的渐变封面占位。
 - WY 公开搜索响应不返回音质权限信息，当前结果展示通用 128K/320K/FLAC/24bit 音质占位；实际播放仍由活动自定义源能力和可用 URL 决定。
 
@@ -91,7 +93,7 @@ Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 
 当前测试规模（2026-12-18）：
 
-- app 单元测试 64 个通过；core:source 固定测试 33 个通过，另有 25 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，搜索、热搜、榜单、歌单与歌词的 KW/KG/TX/WY/MG 检查均通过）。
+- app 单元测试 77 个通过；core:source 固定测试 33 个通过，另有 25 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，搜索、热搜、榜单、歌单与歌词的 KW/KG/TX/WY/MG 检查均通过）。
 - app 仪器测试 5 个通过；core:script 仪器测试 3 个通过。
 - 仪器测试平台：Android 14（API 34）arm64 模拟器。
 
@@ -210,6 +212,18 @@ legacy-rn/                        旧 React Native 源码归档，不参与构�
 - 新增 `LrcParserTest`（时间精度、多时间标签、offset、元数据过滤、静态歌词、翻译/罗马音合并）、`PlatformLyricsSourceTest`（五平台歌词响应与请求夹具）、`PlatformLyricsLiveTest`（五平台真实网络）和 `LyricsViewModelTest`（曲目切换加载、失败重试）；`PlayerScreen` 增加歌词入口。
 - 手动模拟器验证（Android 14，arm64，深色）：从“排行榜”播放歌曲，播放页底部显示“播放队列/歌词”两个按钮；进入 KW 歌词页后显示真实中文歌词，当前行以主色放大显示并随时间滚动。音频 20 秒自动下一首时，歌词页标题和内容切换到下一首，并在 `15.055s` 高亮对应行；返回播放页正常。测试源仅存在于临时目录和设备，不进入仓库/APK/测试资产。
 - 当前限制：仅展示 LRC 行级同步；KRC 逐字高亮、点击歌词跳转、字号与歌词偏移设置未接入；翻译/罗马音仅在来源提供时展示（当前 WY/TX 解析字段，KW/MG 通常无翻译）。
+
+### 播放增强验证（T021）
+
+- 自动检查：`./gradlew testDebugUnitTest lintDebug assembleDebug :core:script:connectedDebugAndroidTest :app:connectedDebugAndroidTest` 通过；app 单元测试 77 个、core:source 固定测试 33 个、app 仪器测试 5 个、core:script 仪器测试 3 个通过；lint 0 error、13 warning。
+- 新增 `PlaybackQueueTest` 的追加/下一首/快照恢复用例、`PlaybackStateStoreTest`（保存/恢复/清空/损坏回退）、`PlaybackUrlCacheTest`（同曲目优先、跨来源同名回退、TTL/清空）、`TrackPlaybackRequestFactoryTest` 音质偏好用例、`SearchViewModelTest` 队列动作用例，以及 `PlayerViewModelTest`/`SettingsViewModelTest` 的音质与最近播放更新。
+- 手动模拟器验证（Android 14，arm64，深色，临时合成测试源）：
+  - 设置页选择“高品质 320K”，`user_settings.xml` 写入 `audio_quality=HIGH_320`；随后的 URL 缓存条目记录音质为 `320k`。
+  - 首次播放出现系统通知权限弹窗，点击“允许”后 `POST_NOTIFICATIONS` 授权状态为 granted。
+  - 搜索 `Jay` 后通过曲目卡片菜单选择“下一首播放”和“加入播放队列”，队列由 50 首变为 52 首，插入项位于当前项之后、追加项位于队尾，并写入 `playback_state.json`。
+  - 强制停止并重启后，迷你播放条恢复上次队列与当前曲目；播放页显示“第 7 首 / 共 52 首”，点击播放进入 `PLAYING(3)`。
+  - 清除活动自定义源并重启后再次播放同一歌曲，仍通过缓存 URL 进入 `PLAYING(3)`，验证缓存回退。
+- 当前限制：队列持久化不保存播放进度；缓存回退基于已缓存 URL（同曲目优先，或同名同歌手跨来源缓存），不做实时跨源搜索解析；缓存过期后不刷新；未提供缓存管理 UI；系统媒体上一首/下一首与队列联动仍未接入。
 
 ## M1.1 验证
 

@@ -64,6 +64,9 @@
     <string name="player_queue">Queue (%1$d)</string>
     <string name="queue_title">Playback queue</string>
     <string name="queue_empty">Playback queue is empty</string>
+    <string name="queue_actions">Track actions</string>
+    <string name="queue_play_next">Play next</string>
+    <string name="queue_add">Add to queue</string>
     <string name="queue_current">Now playing</string>
     <string name="queue_position">Track %1$d of %2$d</string>
     <string name="search_screen_subtitle">Find your next favorite track</string>
@@ -131,6 +134,13 @@
     <string name="settings_theme_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <string name="settings_quality_title">Audio quality</string>
+    <string name="settings_quality_hint">Prefer this quality when the active source supports it; otherwise use the first shared quality</string>
+    <string name="quality_auto">Auto</string>
+    <string name="quality_standard_128">Standard 128K</string>
+    <string name="quality_high_320">High 320K</string>
+    <string name="quality_flac">Lossless FLAC</string>
+    <string name="quality_flac24bit">Hi-Res 24bit</string>
     <string name="settings_search_title">Search</string>
     <string name="settings_search_hot_title">Show trending searches</string>
     <string name="settings_search_hot_summary">Display trending terms for the current source on the search page</string>

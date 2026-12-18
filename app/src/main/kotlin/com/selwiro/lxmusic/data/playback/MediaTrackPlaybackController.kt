@@ -2,11 +2,13 @@ package com.selwiro.lxmusic.data.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.selwiro.lxmusic.core.source.AudioQuality
 import com.selwiro.lxmusic.core.source.MusicTrack
 import com.selwiro.lxmusic.data.source.CustomSourceRepository
 import com.selwiro.lxmusic.playback.PlaybackService
@@ -37,6 +39,8 @@ import kotlin.coroutines.resumeWithException
 class MediaTrackPlaybackController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val customSourceRepository: CustomSourceRepository,
+    private val playbackStateStore: PlaybackStateStore = NoOpPlaybackStateStore,
+    private val playbackUrlCache: PlaybackUrlCache = NoOpPlaybackUrlCache,
 ) : TrackPlaybackController {
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -47,6 +51,36 @@ class MediaTrackPlaybackController @Inject constructor(
     private var autoAdvanceJob: Job? = null
     private var progressJob: Job? = null
     private var mediaController: MediaController? = null
+    private var preferredQuality: AudioQuality? = null
+
+    init {
+        scope.launch {
+            val restored = try {
+                playbackStateStore.load()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Failed to load playback state", error)
+                null
+            }
+            if (restored != null && restored.tracks.isNotEmpty()) {
+                commandMutex.withLock {
+                    if (playbackQueue.tracks.isEmpty() && _state.value.currentTrack == null) {
+                        playbackQueue.restore(restored)
+                        val track = playbackQueue.currentTrack
+                        _state.value = PlaybackState(
+                            currentTrack = track,
+                            queue = playbackQueue.tracks,
+                            currentIndex = playbackQueue.currentIndex,
+                            repeatMode = playbackQueue.repeatMode,
+                            shuffleEnabled = playbackQueue.shuffleEnabled,
+                            durationMs = track?.durationMs?.coerceAtLeast(0L) ?: 0L,
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -85,6 +119,7 @@ class MediaTrackPlaybackController @Inject constructor(
                 .indexOfFirst { it.id == track.id }
                 .coerceAtLeast(0)
             playbackQueue.replaceQueue(effectiveQueue, startIndex)
+            persistLocked()
             playCurrentLocked(throwOnError = true)
         }
     }
@@ -93,6 +128,7 @@ class MediaTrackPlaybackController @Inject constructor(
         cancelAutoAdvance()
         commandMutex.withLock {
             if (playbackQueue.jumpTo(index)) {
+                persistLocked()
                 playCurrentLocked(throwOnError = false)
             }
         }
@@ -102,6 +138,7 @@ class MediaTrackPlaybackController @Inject constructor(
         cancelAutoAdvance()
         commandMutex.withLock {
             if (playbackQueue.advance(automatic = false) != null) {
+                persistLocked()
                 playCurrentLocked(throwOnError = false)
             }
         }
@@ -111,12 +148,72 @@ class MediaTrackPlaybackController @Inject constructor(
         cancelAutoAdvance()
         commandMutex.withLock {
             if (playbackQueue.retreat() != null) {
+                persistLocked()
                 playCurrentLocked(throwOnError = false)
             }
         }
     }
 
+    override suspend fun appendToQueue(track: MusicTrack) {
+        commandMutex.withLock {
+            if (playbackQueue.tracks.isEmpty()) {
+                playbackQueue.replaceQueue(listOf(track), 0)
+                _state.update {
+                    it.withQueueState(playbackQueue).copy(
+                        currentTrack = track,
+                        isPlaying = false,
+                        isPreparing = false,
+                        errorMessage = null,
+                        positionMs = 0L,
+                        durationMs = track.durationMs.coerceAtLeast(0L),
+                    )
+                }
+            } else {
+                playbackQueue.append(track)
+                _state.update { it.withQueueState(playbackQueue) }
+            }
+            persistLocked()
+        }
+    }
+
+    override suspend fun playNextInQueue(track: MusicTrack) {
+        commandMutex.withLock {
+            if (playbackQueue.tracks.isEmpty()) {
+                playbackQueue.replaceQueue(listOf(track), 0)
+                _state.update {
+                    it.withQueueState(playbackQueue).copy(
+                        currentTrack = track,
+                        isPlaying = false,
+                        isPreparing = false,
+                        errorMessage = null,
+                        positionMs = 0L,
+                        durationMs = track.durationMs.coerceAtLeast(0L),
+                    )
+                }
+            } else {
+                playbackQueue.insertNext(track)
+                _state.update { it.withQueueState(playbackQueue) }
+            }
+            persistLocked()
+        }
+    }
+
+    override fun setPreferredQuality(quality: AudioQuality?) {
+        preferredQuality = quality
+    }
+
     override suspend fun togglePlayPause() {
+        if (playbackQueue.currentTrack == null) return
+        val hasActiveMedia = withContext(Dispatchers.Main.immediate) {
+            mediaController?.currentMediaItem != null
+        }
+        if (!hasActiveMedia) {
+            cancelAutoAdvance()
+            commandMutex.withLock {
+                playCurrentLocked(throwOnError = false)
+            }
+            return
+        }
         withContext(Dispatchers.Main.immediate) {
             val controller = mediaController ?: return@withContext
             if (controller.currentMediaItem == null) return@withContext
@@ -141,6 +238,7 @@ class MediaTrackPlaybackController @Inject constructor(
         commandMutex.withLock {
             playbackQueue.toggleShuffle()
             _state.update { it.withQueueState(playbackQueue) }
+            persistLocked()
         }
     }
 
@@ -148,6 +246,7 @@ class MediaTrackPlaybackController @Inject constructor(
         commandMutex.withLock {
             playbackQueue.cycleRepeatMode()
             _state.update { it.withQueueState(playbackQueue) }
+            persistLocked()
         }
     }
 
@@ -162,6 +261,7 @@ class MediaTrackPlaybackController @Inject constructor(
             }
             playbackQueue = PlaybackQueue()
             _state.value = PlaybackState()
+            persistLocked()
         }
     }
 
@@ -186,20 +286,68 @@ class MediaTrackPlaybackController @Inject constructor(
             }
             val activeSource = customSourceRepository.activeState()
             val capabilities = activeSource.capabilities
-                ?: throw TrackPlaybackException(
-                    activeSource.errorMessage ?: "No active custom source",
-                )
-            val request = TrackPlaybackRequestFactory.create(track, capabilities)
-            val url = customSourceRepository.resolveMusicUrl(
-                source = request.source,
-                quality = request.quality,
-                musicInfo = request.musicInfo,
-            )
+            var request: PlaybackRequest? = null
+            var failure: Exception? = if (capabilities == null) {
+                TrackPlaybackException(activeSource.errorMessage ?: "No active custom source")
+            } else {
+                null
+            }
+            if (capabilities != null) {
+                try {
+                    request = TrackPlaybackRequestFactory.create(
+                        track = track,
+                        capabilities = capabilities,
+                        preferredQuality = preferredQuality,
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    failure = error
+                }
+            }
+            var url: String? = null
+            val currentRequest = request
+            if (currentRequest != null) {
+                try {
+                    val resolved = customSourceRepository.resolveMusicUrl(
+                        source = currentRequest.source,
+                        quality = currentRequest.quality,
+                        musicInfo = currentRequest.musicInfo,
+                    )
+                    url = resolved
+                    try {
+                        playbackUrlCache.put(track, currentRequest.quality, resolved)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Failed to cache playback URL", error)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    failure = error
+                }
+            }
+            if (url.isNullOrBlank()) {
+                url = try {
+                    playbackUrlCache.findFallback(
+                        track = track,
+                        preferredQuality = currentRequest?.quality ?: preferredQuality?.id,
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w(TAG, "Failed to read cached playback URL", error)
+                    null
+                }
+            }
+            val playableUrl = url?.takeIf { it.isNotBlank() }
+                ?: throw failure ?: TrackPlaybackException("No active custom source")
             val controller = ensureController()
             withContext(Dispatchers.Main.immediate) {
                 controller.setMediaItem(
                     MediaItem.Builder()
-                        .setUri(url)
+                        .setUri(playableUrl)
                         .setMediaMetadata(
                             MediaMetadata.Builder()
                                 .setTitle(track.name)
@@ -239,6 +387,7 @@ class MediaTrackPlaybackController @Inject constructor(
                 if (playbackQueue.repeatMode == RepeatMode.ONE) {
                     replayCurrentLocked()
                 } else if (playbackQueue.advance(automatic = true) != null) {
+                    persistLocked()
                     playCurrentLocked(throwOnError = false)
                 }
             }
@@ -274,6 +423,16 @@ class MediaTrackPlaybackController @Inject constructor(
             repeatMode = queue.repeatMode,
             shuffleEnabled = queue.shuffleEnabled,
         )
+
+    private suspend fun persistLocked() {
+        try {
+            playbackStateStore.save(playbackQueue.snapshot())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "Failed to persist playback state", error)
+        }
+    }
 
     private suspend fun ensureController(): MediaController =
         withContext(Dispatchers.Main.immediate) {
@@ -324,5 +483,9 @@ class MediaTrackPlaybackController @Inject constructor(
                 delay(500L)
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "MediaTrackPlaybackController"
     }
 }

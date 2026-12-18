@@ -9,11 +9,15 @@ import com.selwiro.lxmusic.data.library.MusicLibraryRepository
 import com.selwiro.lxmusic.data.library.UserPlaylist
 import com.selwiro.lxmusic.data.playback.PlaybackState
 import com.selwiro.lxmusic.data.playback.TrackPlaybackController
+import com.selwiro.lxmusic.data.settings.QualityPreference
+import com.selwiro.lxmusic.data.settings.ThemeMode
+import com.selwiro.lxmusic.data.settings.UserSettingsRepository
 import com.selwiro.lxmusic.util.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -26,19 +30,40 @@ class PlayerViewModelTest {
     fun recordsEachDistinctCurrentTrackAsRecentlyPlayed() {
         val playbackController = FakePlayerPlaybackController()
         val libraryRepository = RecordingLibraryRepository()
-        val viewModel = PlayerViewModel(playbackController, libraryRepository)
+        val settingsRepository = FakePlayerSettingsRepository()
+        val viewModel = PlayerViewModel(playbackController, libraryRepository, settingsRepository)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
+        val restored = track("0")
         val first = track("1")
         val second = track("2")
+        playbackController.emit(PlaybackState(currentTrack = restored))
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(libraryRepository.recorded.isEmpty())
+
         playbackController.emit(PlaybackState(currentTrack = first))
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         playbackController.emit(PlaybackState(currentTrack = first, isPlaying = true))
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
-        playbackController.emit(PlaybackState(currentTrack = second))
+        playbackController.emit(PlaybackState(currentTrack = second, isPlaying = true))
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(listOf("1", "2"), libraryRepository.recorded.map { it.id.value })
+    }
+
+    @Test
+    fun pushesAudioQualityPreferenceToPlaybackController() {
+        val playbackController = FakePlayerPlaybackController()
+        val libraryRepository = RecordingLibraryRepository()
+        val settingsRepository = FakePlayerSettingsRepository()
+        PlayerViewModel(playbackController, libraryRepository, settingsRepository)
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(null, playbackController.lastPreferredQuality)
+
+        settingsRepository.audioQuality.value = QualityPreference.FLAC_24BIT
+        mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(AudioQuality.FLAC_24BIT, playbackController.lastPreferredQuality)
     }
 
     private fun track(id: String): MusicTrack = MusicTrack(
@@ -56,6 +81,7 @@ class PlayerViewModelTest {
 private class FakePlayerPlaybackController : TrackPlaybackController {
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state
+    var lastPreferredQuality: AudioQuality? = null
 
     fun emit(value: PlaybackState) {
         _state.value = value
@@ -76,6 +102,10 @@ private class FakePlayerPlaybackController : TrackPlaybackController {
     override suspend fun cycleRepeatMode() = Unit
 
     override suspend fun stop() = Unit
+
+    override fun setPreferredQuality(quality: AudioQuality?) {
+        lastPreferredQuality = quality
+    }
 }
 
 private class RecordingLibraryRepository : MusicLibraryRepository {
@@ -105,4 +135,19 @@ private class RecordingLibraryRepository : MusicLibraryRepository {
         false
 
     override suspend fun clearRecent() = Unit
+}
+
+private class FakePlayerSettingsRepository : UserSettingsRepository {
+    override val themeMode = MutableStateFlow(ThemeMode.SYSTEM)
+    override val showSearchHistory = MutableStateFlow(true)
+    override val showHotSearch = MutableStateFlow(true)
+    override val audioQuality = MutableStateFlow(QualityPreference.AUTO)
+
+    override suspend fun setThemeMode(mode: ThemeMode) = Unit
+
+    override suspend fun setShowSearchHistory(enabled: Boolean) = Unit
+
+    override suspend fun setShowHotSearch(enabled: Boolean) = Unit
+
+    override suspend fun setAudioQuality(preference: QualityPreference) = Unit
 }

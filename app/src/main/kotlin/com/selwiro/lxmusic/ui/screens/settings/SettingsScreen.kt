@@ -40,6 +40,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.selwiro.lxmusic.BuildConfig
 import com.selwiro.lxmusic.R
+import com.selwiro.lxmusic.data.settings.QualityPreference
 import com.selwiro.lxmusic.data.settings.ThemeMode
 import com.selwiro.lxmusic.feature.settings.SettingsUiState
 import com.selwiro.lxmusic.feature.settings.SettingsViewModel
@@ -56,6 +57,7 @@ fun SettingsScreen(
         onThemeModeSelected = viewModel::setThemeMode,
         onShowSearchHistoryChanged = viewModel::setShowSearchHistory,
         onShowHotSearchChanged = viewModel::setShowHotSearch,
+        onAudioQualitySelected = viewModel::setAudioQuality,
         onOpenCustomSources = onOpenCustomSources,
         modifier = modifier,
     )
@@ -67,6 +69,7 @@ private fun SettingsContent(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onShowSearchHistoryChanged: (Boolean) -> Unit,
     onShowHotSearchChanged: (Boolean) -> Unit,
+    onAudioQualitySelected: (QualityPreference) -> Unit,
     onOpenCustomSources: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -127,6 +130,31 @@ private fun SettingsContent(
                     checked = state.showSearchHistory,
                     onCheckedChange = onShowSearchHistoryChanged,
                 )
+            }
+        }
+        item(key = "quality-title") {
+            SettingsSectionTitle(text = stringResource(R.string.settings_quality_title))
+        }
+        item(key = "quality-card") {
+            SettingsCard {
+                Text(
+                    text = stringResource(R.string.settings_quality_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp),
+                )
+                Column(modifier = Modifier.selectableGroup()) {
+                    QualityPreference.entries.forEachIndexed { index, preference ->
+                        QualityPreferenceRow(
+                            preference = preference,
+                            selected = state.audioQuality == preference,
+                            onClick = { onAudioQualitySelected(preference) },
+                        )
+                        if (index != QualityPreference.entries.lastIndex) {
+                            SettingsDivider()
+                        }
+                    }
+                }
             }
         }
         item(key = "sources-title") {
@@ -245,6 +273,35 @@ private fun ThemeModeRow(
 }
 
 @Composable
+private fun QualityPreferenceRow(
+    preference: QualityPreference,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(qualityPreferenceLabelRes(preference)),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        RadioButton(
+            selected = selected,
+            onClick = null,
+        )
+    }
+}
+
+@Composable
 private fun SettingsSwitchRow(
     title: String,
     summary: String,
@@ -332,4 +389,12 @@ private fun themeModeLabelRes(mode: ThemeMode): Int = when (mode) {
     ThemeMode.SYSTEM -> R.string.settings_theme_system
     ThemeMode.LIGHT -> R.string.settings_theme_light
     ThemeMode.DARK -> R.string.settings_theme_dark
+}
+
+private fun qualityPreferenceLabelRes(preference: QualityPreference): Int = when (preference) {
+    QualityPreference.AUTO -> R.string.quality_auto
+    QualityPreference.STANDARD_128 -> R.string.quality_standard_128
+    QualityPreference.HIGH_320 -> R.string.quality_high_320
+    QualityPreference.FLAC -> R.string.quality_flac
+    QualityPreference.FLAC_24BIT -> R.string.quality_flac24bit
 }

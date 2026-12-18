@@ -3,6 +3,7 @@ package com.selwiro.lxmusic.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selwiro.lxmusic.data.settings.ThemeMode
+import com.selwiro.lxmusic.data.settings.QualityPreference
 import com.selwiro.lxmusic.data.settings.UserSettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,11 +21,13 @@ class SettingsViewModel @Inject constructor(
         repository.themeMode,
         repository.showSearchHistory,
         repository.showHotSearch,
-    ) { themeMode, showSearchHistory, showHotSearch ->
+        repository.audioQuality,
+    ) { themeMode, showSearchHistory, showHotSearch, audioQuality ->
         SettingsUiState(
             themeMode = themeMode,
             showSearchHistory = showSearchHistory,
             showHotSearch = showHotSearch,
+            audioQuality = audioQuality,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -33,6 +36,7 @@ class SettingsViewModel @Inject constructor(
             themeMode = repository.themeMode.value,
             showSearchHistory = repository.showSearchHistory.value,
             showHotSearch = repository.showHotSearch.value,
+            audioQuality = repository.audioQuality.value,
         ),
     )
 
@@ -46,5 +50,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setShowHotSearch(enabled: Boolean) {
         viewModelScope.launch { repository.setShowHotSearch(enabled) }
+    }
+
+    fun setAudioQuality(preference: QualityPreference) {
+        viewModelScope.launch { repository.setAudioQuality(preference) }
     }
 }

@@ -1,5 +1,6 @@
 package com.selwiro.lxmusic.data.playback
 
+import com.selwiro.lxmusic.core.source.AudioQuality
 import com.selwiro.lxmusic.core.source.MusicTrack
 import kotlinx.coroutines.flow.StateFlow
 
@@ -46,6 +47,12 @@ interface TrackPlaybackController {
     suspend fun cycleRepeatMode()
 
     suspend fun stop()
+
+    suspend fun appendToQueue(track: MusicTrack) = Unit
+
+    suspend fun playNextInQueue(track: MusicTrack) = Unit
+
+    fun setPreferredQuality(quality: AudioQuality?) = Unit
 }
 
 class TrackPlaybackException(

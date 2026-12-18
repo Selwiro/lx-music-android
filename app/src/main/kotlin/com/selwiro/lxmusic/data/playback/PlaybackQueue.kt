@@ -2,6 +2,15 @@ package com.selwiro.lxmusic.data.playback
 
 import com.selwiro.lxmusic.core.source.MusicTrack
 
+data class PlaybackQueueSnapshot(
+    val tracks: List<MusicTrack> = emptyList(),
+    val currentIndex: Int = -1,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val shuffleEnabled: Boolean = false,
+    val shuffleOrder: List<Int> = emptyList(),
+    val shufflePosition: Int = -1,
+)
+
 /**
  * Queue ordering and repeat/shuffle behavior independent of Media3.
  *
@@ -45,6 +54,85 @@ class PlaybackQueue(
         currentIndex = index
         if (shuffleEnabled) rebuildShuffleOrder()
         return true
+    }
+
+    fun append(track: MusicTrack) {
+        val wasEmpty = tracks.isEmpty()
+        val orderWasComplete = shuffleEnabled &&
+            shuffleOrder.size == tracks.size &&
+            currentIndex in shuffleOrder
+        tracks = tracks + track
+        if (wasEmpty) {
+            currentIndex = 0
+            rebuildShuffleOrder()
+        } else if (shuffleEnabled) {
+            if (orderWasComplete) {
+                shuffleOrder = shuffleOrder + tracks.lastIndex
+            } else {
+                rebuildShuffleOrder()
+            }
+        }
+    }
+
+    fun insertNext(track: MusicTrack) {
+        if (tracks.isEmpty()) {
+            tracks = listOf(track)
+            currentIndex = 0
+            rebuildShuffleOrder()
+            return
+        }
+        if (shuffleEnabled) {
+            val orderWasComplete = shuffleOrder.size == tracks.size &&
+                currentIndex in shuffleOrder
+            tracks = tracks + track
+            if (orderWasComplete) {
+                val insertPosition = (shufflePosition + 1).coerceIn(0, shuffleOrder.size)
+                shuffleOrder = shuffleOrder.toMutableList().also {
+                    it.add(insertPosition, tracks.lastIndex)
+                }
+            } else {
+                rebuildShuffleOrder()
+            }
+        } else {
+            val insertPosition = (currentIndex.coerceAtLeast(0) + 1)
+                .coerceIn(0, tracks.size)
+            tracks = tracks.toMutableList().also { it.add(insertPosition, track) }
+        }
+    }
+
+    fun snapshot(): PlaybackQueueSnapshot = PlaybackQueueSnapshot(
+        tracks = tracks,
+        currentIndex = currentIndex,
+        repeatMode = repeatMode,
+        shuffleEnabled = shuffleEnabled,
+        shuffleOrder = shuffleOrder,
+        shufflePosition = shufflePosition,
+    )
+
+    fun restore(snapshot: PlaybackQueueSnapshot) {
+        tracks = snapshot.tracks.toList()
+        currentIndex = if (tracks.isEmpty()) {
+            -1
+        } else {
+            snapshot.currentIndex.coerceIn(0, tracks.lastIndex)
+        }
+        repeatMode = snapshot.repeatMode
+        shuffleEnabled = snapshot.shuffleEnabled
+        val validOrder = snapshot.shuffleOrder.filter { it in tracks.indices }
+        if (shuffleEnabled && tracks.isNotEmpty() &&
+            validOrder.size == tracks.size &&
+            validOrder.distinct().size == validOrder.size &&
+            currentIndex in validOrder
+        ) {
+            shuffleOrder = validOrder
+            shufflePosition = snapshot.shufflePosition
+                .takeIf { it in validOrder.indices && validOrder[it] == currentIndex }
+                ?: validOrder.indexOf(currentIndex)
+        } else {
+            shuffleOrder = emptyList()
+            shufflePosition = -1
+            if (shuffleEnabled && tracks.isNotEmpty()) rebuildShuffleOrder()
+        }
     }
 
     fun advance(automatic: Boolean): Int? {

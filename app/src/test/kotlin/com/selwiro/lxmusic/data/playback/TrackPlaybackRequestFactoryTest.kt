@@ -108,6 +108,29 @@ class TrackPlaybackRequestFactoryTest {
         }
     }
 
+    @Test
+    fun usesPreferredQualityWhenSupportedAndFallsBackWhenUnavailable() {
+        val preferred = TrackPlaybackRequestFactory.create(
+            track = track(
+                qualities = listOf(
+                    AudioQuality.FLAC,
+                    AudioQuality.HIGH_320,
+                    AudioQuality.STANDARD_128,
+                ),
+            ),
+            capabilities = capabilities(listOf("128k", "320k", "flac")),
+            preferredQuality = AudioQuality.FLAC,
+        )
+        assertEquals("flac", preferred.quality)
+
+        val fallback = TrackPlaybackRequestFactory.create(
+            track = track(),
+            capabilities = capabilities(listOf("128k", "320k")),
+            preferredQuality = AudioQuality.FLAC_24BIT,
+        )
+        assertEquals("128k", fallback.quality)
+    }
+
     private fun capabilities(qualities: List<String>): ScriptInitInfo =
         ScriptInitInfo(
             sources = mapOf(

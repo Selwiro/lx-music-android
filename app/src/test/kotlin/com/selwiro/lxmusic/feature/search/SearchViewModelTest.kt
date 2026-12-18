@@ -315,6 +315,16 @@ class SearchViewModelTest {
         )
     }
 
+    @Test
+    fun queueActionsDelegateToPlaybackController() {
+        viewModel.playNext(track("2"))
+        viewModel.addToQueue(track("3"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("2"), playbackController.nextInQueue.map { it.id.value })
+        assertEquals(listOf("3"), playbackController.appended.map { it.id.value })
+    }
+
     private fun advanceUntilIdle() {
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
     }
@@ -348,6 +358,8 @@ private class FakeTrackPlaybackController : TrackPlaybackController {
     override val state: StateFlow<PlaybackState> = _state
     val played = mutableListOf<MusicTrack>()
     val queues = mutableListOf<List<MusicTrack>>()
+    val nextInQueue = mutableListOf<MusicTrack>()
+    val appended = mutableListOf<MusicTrack>()
     var failure: Throwable? = null
 
     override suspend fun play(track: MusicTrack, queue: List<MusicTrack>) {
@@ -370,6 +382,16 @@ private class FakeTrackPlaybackController : TrackPlaybackController {
     override suspend fun cycleRepeatMode() = Unit
 
     override suspend fun stop() = Unit
+
+    override suspend fun playNextInQueue(track: MusicTrack) {
+        failure?.let { throw it }
+        nextInQueue += track
+    }
+
+    override suspend fun appendToQueue(track: MusicTrack) {
+        failure?.let { throw it }
+        appended += track
+    }
 }
 
 private class FakeSearchRepository(

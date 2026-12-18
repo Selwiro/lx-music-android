@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.selwiro.lxmusic.data.library.MusicLibraryRepository
 import com.selwiro.lxmusic.data.playback.PlaybackState
 import com.selwiro.lxmusic.data.playback.TrackPlaybackController
+import com.selwiro.lxmusic.data.settings.UserSettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -18,13 +19,21 @@ import javax.inject.Inject
 class PlayerViewModel @Inject constructor(
     private val playbackController: TrackPlaybackController,
     private val libraryRepository: MusicLibraryRepository,
+    private val userSettingsRepository: UserSettingsRepository,
 ) : ViewModel() {
     val state: StateFlow<PlaybackState> = playbackController.state
 
     init {
         viewModelScope.launch {
+            userSettingsRepository.audioQuality.collect { preference ->
+                playbackController.setPreferredQuality(preference.toAudioQuality())
+            }
+        }
+        viewModelScope.launch {
             playbackController.state
-                .map { it.currentTrack }
+                .map { playbackState ->
+                    if (playbackState.isPlaying) playbackState.currentTrack else null
+                }
                 .distinctUntilChanged()
                 .collect { track ->
                     if (track != null) {
