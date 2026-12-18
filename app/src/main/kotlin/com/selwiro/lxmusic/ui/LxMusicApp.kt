@@ -1,53 +1,63 @@
 package com.selwiro.lxmusic.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.selwiro.lxmusic.R
 import com.selwiro.lxmusic.feature.player.PlayerViewModel
 import com.selwiro.lxmusic.ui.components.MiniPlayerBar
+import com.selwiro.lxmusic.ui.components.ScreenHeader
 import com.selwiro.lxmusic.ui.navigation.TopLevelDestination
 import com.selwiro.lxmusic.ui.screens.mine.MineScreen
 import com.selwiro.lxmusic.ui.screens.player.PlayerScreen
 import com.selwiro.lxmusic.ui.screens.player.QueueScreen
 import com.selwiro.lxmusic.ui.screens.search.SearchScreen
 import com.selwiro.lxmusic.ui.screens.source.CustomSourcesScreen
+import com.selwiro.lxmusic.ui.theme.AppBackground
 
 private const val CUSTOM_SOURCES_ROUTE = "custom_sources"
 private const val PLAYER_ROUTE = "player"
@@ -64,154 +74,221 @@ fun LxMusicApp() {
     val isTopLevel = currentDestination != null
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
-    val titleRes = currentDestination?.labelRes ?: when (currentRoute) {
-        PLAYER_ROUTE -> R.string.player_title
-        QUEUE_ROUTE -> R.string.queue_title
+    val showTopBar = currentDestination == null && currentRoute != PLAYER_ROUTE
+    val titleRes = when (currentRoute) {
         CUSTOM_SOURCES_ROUTE -> R.string.custom_sources_title
+        QUEUE_ROUTE -> R.string.queue_title
+        PLAYER_ROUTE -> R.string.player_title
         else -> R.string.app_name
     }
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(text = stringResource(titleRes))
-                },
-                navigationIcon = {
-                    if (!isTopLevel) {
-                        IconButton(onClick = { navController.navigateUp() }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.navigate_back),
+    AppBackground {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                if (showTopBar) {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(titleRes),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { navController.navigateUp() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.navigate_back),
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            scrolledContainerColor = Color.Transparent,
+                        ),
+                    )
+                }
+            },
+            bottomBar = {
+                if (isTopLevel) {
+                    Column {
+                        if (playbackState.currentTrack != null) {
+                            MiniPlayerBar(
+                                state = playbackState,
+                                onTogglePlayPause = playerViewModel::togglePlayPause,
+                                onOpenPlayer = {
+                                    navController.navigate(PLAYER_ROUTE) {
+                                        launchSingleTop = true
+                                    }
+                                },
                             )
                         }
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            tonalElevation = 0.dp,
+                        ) {
+                            TopLevelDestination.entries.forEach { destination ->
+                                val selected = destination == currentDestination
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        navController.navigate(destination.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = destination.icon,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(destination.labelRes),
+                                            fontWeight = if (selected) {
+                                                FontWeight.SemiBold
+                                            } else {
+                                                FontWeight.Normal
+                                            },
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                )
+                            }
+                        }
                     }
-                },
-            )
-        },
-        bottomBar = {
-            if (isTopLevel) {
-                Column {
-                    MiniPlayerBar(
+                }
+            },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = TopLevelDestination.Search.route,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                TopLevelDestination.entries.forEach { destination ->
+                    composable(route = destination.route) {
+                        when (destination) {
+                            TopLevelDestination.Search -> SearchScreen()
+                            TopLevelDestination.Mine -> MineScreen(
+                                onOpenCustomSources = {
+                                    navController.navigate(CUSTOM_SOURCES_ROUTE) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                            else -> PlaceholderScreen(destination = destination)
+                        }
+                    }
+                }
+                composable(route = CUSTOM_SOURCES_ROUTE) {
+                    CustomSourcesScreen()
+                }
+                composable(route = PLAYER_ROUTE) {
+                    PlayerScreen(
                         state = playbackState,
+                        onBack = { navController.navigateUp() },
                         onTogglePlayPause = playerViewModel::togglePlayPause,
                         onPlayPrevious = playerViewModel::playPrevious,
                         onPlayNext = playerViewModel::playNext,
-                        onOpenPlayer = {
-                            navController.navigate(PLAYER_ROUTE) {
+                        onToggleShuffle = playerViewModel::toggleShuffle,
+                        onCycleRepeatMode = playerViewModel::cycleRepeatMode,
+                        onOpenQueue = {
+                            navController.navigate(QUEUE_ROUTE) {
                                 launchSingleTop = true
                             }
                         },
                     )
-                    NavigationBar {
-                        TopLevelDestination.entries.forEach { destination ->
-                            NavigationBarItem(
-                                selected = destination == currentDestination,
-                                onClick = {
-                                    navController.navigate(destination.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = destination.icon,
-                                        contentDescription = null,
-                                    )
-                                },
-                                label = { Text(text = stringResource(destination.labelRes)) },
-                            )
-                        }
-                    }
                 }
-            }
-        },
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = TopLevelDestination.Search.route,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            TopLevelDestination.entries.forEach { destination ->
-                composable(route = destination.route) {
-                    when (destination) {
-                        TopLevelDestination.Search -> SearchScreen()
-                        TopLevelDestination.Mine -> MineScreen(
-                            onOpenCustomSources = {
-                                navController.navigate(CUSTOM_SOURCES_ROUTE) {
-                                    launchSingleTop = true
-                                }
-                            },
-                        )
-                        else -> PlaceholderScreen(destination = destination)
-                    }
+                composable(route = QUEUE_ROUTE) {
+                    QueueScreen(
+                        state = playbackState,
+                        onPlayIndex = playerViewModel::playAt,
+                    )
                 }
-            }
-            composable(route = CUSTOM_SOURCES_ROUTE) {
-                CustomSourcesScreen()
-            }
-            composable(route = PLAYER_ROUTE) {
-                PlayerScreen(
-                    state = playbackState,
-                    onTogglePlayPause = playerViewModel::togglePlayPause,
-                    onPlayPrevious = playerViewModel::playPrevious,
-                    onPlayNext = playerViewModel::playNext,
-                    onToggleShuffle = playerViewModel::toggleShuffle,
-                    onCycleRepeatMode = playerViewModel::cycleRepeatMode,
-                    onOpenQueue = {
-                        navController.navigate(QUEUE_ROUTE) {
-                            launchSingleTop = true
-                        }
-                    },
-                )
-            }
-            composable(route = QUEUE_ROUTE) {
-                QueueScreen(
-                    state = playbackState,
-                    onPlayIndex = playerViewModel::playAt,
-                )
             }
         }
     }
 }
 
 @Composable
-private fun PlaceholderScreen(destination: TopLevelDestination) {
+private fun PlaceholderScreen(
+    destination: TopLevelDestination,
+    modifier: Modifier = Modifier,
+) {
+    val subtitleRes = when (destination) {
+        TopLevelDestination.Songlist -> R.string.songlist_subtitle
+        TopLevelDestination.Leaderboard -> R.string.leaderboard_subtitle
+        else -> R.string.search_screen_subtitle
+    }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            .statusBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 12.dp),
     ) {
+        ScreenHeader(
+            title = stringResource(destination.labelRes),
+            subtitle = stringResource(subtitleRes),
+        )
+        Spacer(modifier = Modifier.height(28.dp))
         Box(
             modifier = Modifier
-                .size(96.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(32.dp))
                 .background(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.tertiaryContainer,
+                        ),
+                    ),
+                )
+                .padding(24.dp),
         ) {
-            Icon(
-                imageVector = destination.icon,
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+            Column {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = destination.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+                Text(
+                    text = stringResource(R.string.coming_soon_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.coming_soon_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f),
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.m0_placeholder),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 

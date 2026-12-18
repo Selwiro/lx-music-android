@@ -166,6 +166,30 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun playAllStartsTheFirstVisibleResultWithTheWholeQueue() {
+        repository = FakeSearchRepository { _, _, _, _ ->
+            pageOf(
+                page = 1,
+                total = 30,
+                items = listOf(track("1"), track("2"), track("3")),
+            )
+        }
+        viewModel = SearchViewModel(repository, playbackController)
+        viewModel.onQueryChange("周杰伦")
+        viewModel.search()
+        advanceUntilIdle()
+
+        viewModel.playAll()
+        advanceUntilIdle()
+
+        assertEquals(track("1"), playbackController.played.single())
+        assertEquals(
+            listOf(track("1"), track("2"), track("3")),
+            playbackController.queues.single(),
+        )
+    }
+
+    @Test
     fun playFailureIsExposedToTheSearchScreen() {
         playbackController.failure = TrackPlaybackException("No active custom source")
 

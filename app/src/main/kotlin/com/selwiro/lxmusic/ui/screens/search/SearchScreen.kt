@@ -1,6 +1,9 @@
 package com.selwiro.lxmusic.ui.screens.search
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +15,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
@@ -30,19 +37,28 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -52,6 +68,9 @@ import com.selwiro.lxmusic.core.source.AudioQuality
 import com.selwiro.lxmusic.core.source.MusicTrack
 import com.selwiro.lxmusic.feature.search.SearchUiState
 import com.selwiro.lxmusic.feature.search.SearchViewModel
+import com.selwiro.lxmusic.ui.components.ScreenHeader
+import com.selwiro.lxmusic.ui.components.TrackArtwork
+import com.selwiro.lxmusic.ui.components.formatPlaybackTime
 
 @Composable
 fun SearchScreen(
@@ -63,6 +82,7 @@ fun SearchScreen(
         state = state,
         onQueryChange = viewModel::onQueryChange,
         onSearch = viewModel::search,
+        onPlayAll = viewModel::playAll,
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
         onTrackClick = viewModel::play,
@@ -75,6 +95,7 @@ private fun SearchContent(
     state: SearchUiState,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
+    onPlayAll: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onTrackClick: (MusicTrack) -> Unit,
@@ -82,14 +103,46 @@ private fun SearchContent(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val suggestions = stringArrayResource(R.array.search_suggestions).toList()
 
-    Column(modifier = modifier.fillMaxSize()) {
-        OutlinedTextField(
+    val handleTrackClick: (MusicTrack) -> Unit = { track ->
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onTrackClick(track)
+    }
+    val handleSuggestion: (String) -> Unit = { suggestion ->
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onQueryChange(suggestion)
+        onSearch()
+    }
+    val handleSearch: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onSearch()
+    }
+    val handlePlayAll: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onPlayAll()
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
+        ScreenHeader(
+            title = stringResource(R.string.nav_search),
+            subtitle = stringResource(R.string.search_screen_subtitle),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 14.dp),
+        )
+        TextField(
             value = state.query,
             onValueChange = onQueryChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 24.dp),
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
             placeholder = { Text(text = stringResource(R.string.search_hint)) },
@@ -110,26 +163,28 @@ private fun SearchContent(
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    focusManager.clearFocus()
-                    keyboardController?.hide()
-                    onSearch()
-                },
+            keyboardActions = KeyboardActions(onSearch = { handleSearch() }),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                cursorColor = MaterialTheme.colorScheme.primary,
+                focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         )
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (state.playbackError != null) {
             PlaybackErrorBanner(
-                message = state.playbackError,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                message = state.playbackError.orEmpty(),
+                modifier = Modifier.padding(horizontal = 24.dp),
             )
-        }
-
-        val handleTrackClick: (MusicTrack) -> Unit = { track ->
-            focusManager.clearFocus()
-            keyboardController?.hide()
-            onTrackClick(track)
         }
 
         when {
@@ -139,24 +194,25 @@ private fun SearchContent(
 
             state.errorMessage != null && state.items.isEmpty() -> {
                 ErrorState(
-                    message = state.errorMessage,
+                    message = state.errorMessage.orEmpty(),
                     onRetry = onRetry,
                     modifier = Modifier.weight(1f),
                 )
             }
 
             !state.hasSearched -> {
-                MessageState(
-                    icon = Icons.Default.Search,
-                    message = stringResource(R.string.search_initial),
+                SearchLanding(
+                    suggestions = suggestions,
+                    onSuggestionClick = handleSuggestion,
                     modifier = Modifier.weight(1f),
                 )
             }
 
             state.items.isEmpty() -> {
-                MessageState(
-                    icon = Icons.Default.Search,
-                    message = stringResource(R.string.search_empty),
+                SearchLanding(
+                    suggestions = suggestions,
+                    onSuggestionClick = handleSuggestion,
+                    empty = true,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -164,6 +220,7 @@ private fun SearchContent(
             else -> {
                 SearchResults(
                     state = state,
+                    onPlayAll = handlePlayAll,
                     onLoadMore = onLoadMore,
                     onRetry = onRetry,
                     onTrackClick = handleTrackClick,
@@ -175,8 +232,134 @@ private fun SearchContent(
 }
 
 @Composable
+private fun SearchLanding(
+    suggestions: List<String>,
+    onSuggestionClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    empty: Boolean = false,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(top = 10.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        if (empty) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.search_empty),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(R.string.search_empty_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.tertiaryContainer,
+                            ),
+                        ),
+                    )
+                    .padding(24.dp),
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_music_note_24),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.search_landing_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.search_landing_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                    )
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = stringResource(R.string.search_try_these),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                suggestions.forEach { suggestion ->
+                    SuggestionChip(
+                        onClick = { onSuggestionClick(suggestion) },
+                        label = { Text(text = suggestion) },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = SuggestionChipDefaults.suggestionChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SearchResults(
     state: SearchUiState,
+    onPlayAll: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onTrackClick: (MusicTrack) -> Unit,
@@ -184,20 +367,42 @@ private fun SearchResults(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "summary") {
-            Text(
-                text = stringResource(
-                    R.string.search_summary,
-                    stringResource(R.string.source_kw_name),
-                    state.total,
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.search_summary,
+                        stringResource(R.string.source_kw_name),
+                        state.total,
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                FilledTonalButton(
+                    onClick = onPlayAll,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    shape = CircleShape,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.search_play_all),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
         }
 
         items(
@@ -219,6 +424,7 @@ private fun SearchResults(
                 FilledTonalButton(
                     onClick = onLoadMore,
                     enabled = !state.isLoadingMore,
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (state.isLoadingMore) {
@@ -246,50 +452,71 @@ private fun SearchTrackCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        ),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TrackArtwork(
+                track = track,
+                modifier = Modifier.size(56.dp),
+                shape = RoundedCornerShape(16.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = listOf(track.artist, track.albumName)
+                    .filter { it.isNotBlank() }
+                    .joinToString(separator = " · ")
+                if (subtitle.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(1.dp))
                     Text(
-                        text = track.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val subtitle = listOf(track.artist, track.albumName)
-                        .filter { it.isNotBlank() }
-                        .joinToString(separator = " · ")
-                    if (subtitle.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                }
+                if (track.qualities.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        track.qualities.take(4).forEach { quality ->
+                            QualityBadge(quality = quality)
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = formatDuration(track.durationMs),
-                    style = MaterialTheme.typography.labelMedium,
+                    text = formatPlaybackTime(track.durationMs),
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            if (track.qualities.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    track.qualities.take(4).forEach { quality ->
-                        QualityBadge(quality = quality)
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
@@ -304,21 +531,27 @@ private fun QualityBadge(
         modifier = modifier,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shape = CircleShape,
+        shape = RoundedCornerShape(6.dp),
     ) {
         Text(
             text = quality.displayLabel(),
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }
 
 @Composable
 private fun LoadingState(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(
+                modifier = Modifier.size(44.dp),
+                strokeWidth = 3.dp,
+            )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.search_loading),
@@ -335,59 +568,45 @@ private fun ErrorState(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 32.dp),
         ) {
-            Icon(
-                imageVector = Icons.Default.Warning,
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = MaterialTheme.colorScheme.error,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.errorContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    modifier = Modifier.size(34.dp),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.search_error),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(16.dp))
-            TextButton(onClick = onRetry) {
+            FilledTonalButton(onClick = onRetry) {
                 Text(text = stringResource(R.string.search_retry))
             }
-        }
-    }
-}
-
-@Composable
-private fun MessageState(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    message: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 32.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -439,7 +658,7 @@ private fun PlaybackErrorBanner(
             .fillMaxWidth()
             .padding(bottom = 8.dp),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(
                 text = stringResource(R.string.search_playback_error),
                 style = MaterialTheme.typography.labelLarge,
@@ -462,12 +681,4 @@ private fun AudioQuality.displayLabel(): String = when (this) {
     AudioQuality.HIGH_320 -> "320K"
     AudioQuality.STANDARD_192 -> "192K"
     AudioQuality.STANDARD_128 -> "128K"
-}
-
-private fun formatDuration(durationMs: Long): String {
-    if (durationMs <= 0L) return "0:00"
-    val totalSeconds = durationMs / 1000L
-    val minutes = totalSeconds / 60L
-    val seconds = totalSeconds % 60L
-    return "$minutes:${seconds.toString().padStart(2, '0')}"
 }

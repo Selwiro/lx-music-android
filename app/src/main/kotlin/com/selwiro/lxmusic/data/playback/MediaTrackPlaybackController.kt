@@ -16,10 +16,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -43,6 +45,7 @@ class MediaTrackPlaybackController @Inject constructor(
     private val commandMutex = Mutex()
     private var playbackQueue = PlaybackQueue()
     private var autoAdvanceJob: Job? = null
+    private var progressJob: Job? = null
     private var mediaController: MediaController? = null
 
     private val playerListener = object : Player.Listener {
@@ -173,6 +176,8 @@ class MediaTrackPlaybackController @Inject constructor(
                 isPlaying = false,
                 isPreparing = true,
                 errorMessage = null,
+                positionMs = 0L,
+                durationMs = track.durationMs.coerceAtLeast(0L),
             )
         }
         try {
@@ -293,6 +298,31 @@ class MediaTrackPlaybackController @Inject constructor(
             }
             controller.addListener(playerListener)
             mediaController = controller
+            startProgressUpdates(controller)
             controller
         }
+
+    private fun startProgressUpdates(controller: MediaController) {
+        progressJob?.cancel()
+        progressJob = scope.launch {
+            while (isActive) {
+                _state.update { current ->
+                    if (current.isPreparing) {
+                        current
+                    } else {
+                        val mediaDuration = controller.duration
+                        current.copy(
+                            positionMs = controller.currentPosition.coerceAtLeast(0L),
+                            durationMs = if (mediaDuration > 0L) {
+                                mediaDuration
+                            } else {
+                                current.durationMs
+                            },
+                        )
+                    }
+                }
+                delay(500L)
+            }
+        }
+    }
 }

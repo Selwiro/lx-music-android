@@ -75,6 +75,10 @@ class SingleTrackPlaybackTest {
                 )
                 assertEquals("发如雪", playbackController.state.value.currentTrack?.name)
                 assertNull(playbackController.state.value.errorMessage)
+                assertTrue(
+                    "Playback progress was not reported",
+                    waitUntil { playbackController.state.value.positionMs > 0L },
+                )
 
                 playbackController.togglePlayPause()
                 assertTrue(waitUntil { !playbackController.state.value.isPlaying })

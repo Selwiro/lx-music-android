@@ -160,6 +160,11 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    fun playAll() {
+        val firstTrack = _uiState.value.items.firstOrNull() ?: return
+        play(firstTrack)
+    }
+
     companion object {
         private const val TAG = "SearchViewModel"
         const val PAGE_SIZE = MusicSource.DEFAULT_SEARCH_LIMIT

@@ -12,6 +12,8 @@ data class PlaybackState(
     val isPlaying: Boolean = false,
     val isPreparing: Boolean = false,
     val errorMessage: String? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
 )
 
 enum class RepeatMode {

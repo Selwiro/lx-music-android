@@ -5,13 +5,9 @@
     <string name="nav_songlist">歌單</string>
     <string name="nav_leaderboard">排行榜</string>
     <string name="nav_mine">我的</string>
-    <string name="m0_placeholder">M0 原生工程骨架，功能將在後續里程碑接入</string>
-    <string name="mini_player_title">尚未播放</string>
-    <string name="mini_player_subtitle">從搜尋頁選歌開始播放</string>
-    <string name="search_hint">搜尋歌曲</string>
+    <string name="search_hint">搜尋歌曲、歌手或專輯</string>
     <string name="search_clear">清除搜尋</string>
     <string name="search_loading">正在搜尋…</string>
-    <string name="search_initial">輸入歌名、歌手或專輯開始搜尋</string>
     <string name="search_empty">找不到相關歌曲</string>
     <string name="search_error">搜尋失敗</string>
     <string name="search_retry">重試</string>
@@ -22,7 +18,6 @@
     <string name="navigate_back">返回</string>
     <string name="custom_sources_title">自訂音源</string>
     <string name="custom_sources_entry_subtitle">匯入並管理舊版相容腳本</string>
-    <string name="mine_more_placeholder">我喜歡的音樂、本機音樂和設定將在 M1.2 接入；本輪先聚焦音源與搜尋播放流程。</string>
     <string name="custom_sources_import_file">從檔案匯入</string>
     <string name="custom_sources_paste">貼上腳本</string>
     <string name="custom_sources_paste_title">貼上自訂源腳本</string>
@@ -54,7 +49,6 @@
     <string name="player_previous">上一首</string>
     <string name="player_next">下一首</string>
     <string name="player_shuffle">隨機播放</string>
-    <string name="player_repeat">播放模式</string>
     <string name="player_repeat_off">順序播放</string>
     <string name="player_repeat_all">清單循環</string>
     <string name="player_repeat_one">單曲循環</string>
@@ -63,4 +57,29 @@
     <string name="queue_empty">播放佇列是空的</string>
     <string name="queue_current">目前播放</string>
     <string name="queue_position">第 %1$d 首 / 共 %2$d 首</string>
+    <string name="search_screen_subtitle">探索你的下一首循環</string>
+    <string name="search_try_these">試試這些</string>
+    <string name="search_landing_title">讓音樂填滿此刻</string>
+    <string name="search_landing_subtitle">搜尋歌曲、歌手或專輯，找到此刻想聽的那一首。</string>
+    <string name="search_play_all">播放全部</string>
+    <string name="search_empty_hint">換個關鍵字再試試</string>
+    <string name="songlist_subtitle">收藏與歌單，都在這裡</string>
+    <string name="leaderboard_subtitle">看看此刻大家都在聽什麼</string>
+    <string name="mine_subtitle">把喜歡的音樂留在這裡</string>
+    <string name="mine_library_title">音樂庫</string>
+    <string name="mine_feature_favorites">我喜歡的音樂</string>
+    <string name="mine_feature_local">本機音樂</string>
+    <string name="mine_feature_recent">最近播放</string>
+    <string name="mine_feature_settings">設定</string>
+    <string name="mine_coming_soon">即將上線</string>
+    <string name="mine_hero_action">去管理</string>
+    <string name="coming_soon_title">正在打磨中</string>
+    <string name="coming_soon_body">這個頁面很快就會和你見面，先去搜尋一首歌吧。</string>
+    <string name="queue_subtitle">接下來播放的歌曲</string>
+    <string-array name="search_suggestions">
+        <item>周杰倫</item>
+        <item>晴天</item>
+        <item>告白氣球</item>
+        <item>夜曲</item>
+    </string-array>
 </resources>
