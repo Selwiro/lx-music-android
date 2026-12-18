@@ -1,6 +1,7 @@
 package com.selwiro.lxmusic.ui.screens.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,14 +11,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -26,7 +36,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,9 +51,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.selwiro.lxmusic.R
+import com.selwiro.lxmusic.core.source.MusicTrack
+import com.selwiro.lxmusic.data.library.LibrarySnapshot
+import com.selwiro.lxmusic.data.library.UserPlaylist
 import com.selwiro.lxmusic.data.playback.PlaybackState
 import com.selwiro.lxmusic.data.playback.RepeatMode
+import com.selwiro.lxmusic.feature.library.LibraryViewModel
 import com.selwiro.lxmusic.ui.components.TrackArtwork
 import com.selwiro.lxmusic.ui.components.formatPlaybackTime
 import com.selwiro.lxmusic.ui.theme.AppBackground
@@ -54,8 +75,12 @@ fun PlayerScreen(
     onCycleRepeatMode: () -> Unit,
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
 ) {
+    val library by libraryViewModel.library.collectAsStateWithLifecycle()
+    var showAddToPlaylist by remember { mutableStateOf(false) }
     val track = state.currentTrack
+    val isFavorite = track != null && library.isFavorite(track.id)
     val hasQueue = state.queue.isNotEmpty()
     val duration = if (state.durationMs > 0L) state.durationMs else track?.durationMs ?: 0L
     val progress = if (duration > 0L) {
@@ -96,7 +121,41 @@ fun PlayerScreen(
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.size(48.dp))
+                IconButton(
+                    onClick = {
+                        if (track != null) libraryViewModel.toggleFavorite(track)
+                    },
+                    enabled = track != null,
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) {
+                            Icons.Default.Favorite
+                        } else {
+                            Icons.Default.FavoriteBorder
+                        },
+                        contentDescription = stringResource(
+                            if (isFavorite) {
+                                R.string.library_remove_favorite
+                            } else {
+                                R.string.library_add_favorite
+                            },
+                        ),
+                        tint = if (isFavorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                IconButton(
+                    onClick = { if (track != null) showAddToPlaylist = true },
+                    enabled = track != null,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = stringResource(R.string.library_add_to_playlist),
+                    )
+                }
             }
             Column(
                 modifier = Modifier
@@ -324,4 +383,86 @@ fun PlayerScreen(
             }
         }
     }
+
+    if (track != null && showAddToPlaylist) {
+        AddToPlaylistDialog(
+            library = library,
+            track = track,
+            onDismiss = { showAddToPlaylist = false },
+            onAdd = { playlist ->
+                libraryViewModel.addToPlaylist(playlist.id, track)
+                showAddToPlaylist = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun AddToPlaylistDialog(
+    library: LibrarySnapshot,
+    track: MusicTrack,
+    onDismiss: () -> Unit,
+    onAdd: (UserPlaylist) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.library_add_to_playlist)) },
+        text = {
+            when {
+                !library.isLoaded -> Text(text = stringResource(R.string.library_loading))
+                library.playlists.isEmpty() -> Text(
+                    text = stringResource(R.string.library_no_playlists_hint),
+                )
+                else -> Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    library.playlists.forEach { playlist ->
+                        val alreadyAdded = playlist.tracks.any { it.id == track.id }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(enabled = !alreadyAdded) { onAdd(playlist) }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (alreadyAdded) {
+                                    Icons.Default.Check
+                                } else {
+                                    Icons.Default.Add
+                                },
+                                contentDescription = null,
+                                tint = if (alreadyAdded) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = playlist.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (alreadyAdded) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.library_close))
+            }
+        },
+    )
 }

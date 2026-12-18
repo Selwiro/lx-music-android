@@ -45,6 +45,9 @@ import com.selwiro.lxmusic.ui.components.ScreenHeader
 @Composable
 fun MineScreen(
     onOpenCustomSources: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenRecent: () -> Unit,
+    onOpenPlaylists: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -78,6 +81,8 @@ fun MineScreen(
             ) {
                 FeatureCard(
                     title = stringResource(R.string.mine_feature_favorites),
+                    subtitle = stringResource(R.string.mine_feature_favorites_subtitle),
+                    onClick = onOpenFavorites,
                     iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -89,14 +94,16 @@ fun MineScreen(
                     )
                 }
                 FeatureCard(
-                    title = stringResource(R.string.mine_feature_local),
-                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    title = stringResource(R.string.mine_feature_recent),
+                    subtitle = stringResource(R.string.mine_feature_recent_subtitle),
+                    onClick = onOpenRecent,
+                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_music_note_24),
+                        painter = painterResource(R.drawable.ic_schedule_24),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -108,12 +115,14 @@ fun MineScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FeatureCard(
-                    title = stringResource(R.string.mine_feature_recent),
+                    title = stringResource(R.string.mine_feature_playlists),
+                    subtitle = stringResource(R.string.mine_feature_playlists_subtitle),
+                    onClick = onOpenPlaylists,
                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_schedule_24),
+                        painter = painterResource(R.drawable.ic_queue_music_24),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(22.dp),
@@ -121,10 +130,10 @@ fun MineScreen(
                 }
                 FeatureCard(
                     title = stringResource(R.string.mine_feature_settings),
-                    iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.weight(1f),
                     subtitle = stringResource(R.string.settings_subtitle),
                     onClick = onOpenSettings,
+                    iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.weight(1f),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
@@ -133,6 +142,20 @@ fun MineScreen(
                         modifier = Modifier.size(22.dp),
                     )
                 }
+            }
+        }
+        item(key = "feature-row-3") {
+            FeatureCard(
+                title = stringResource(R.string.mine_feature_local),
+                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_music_note_24),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }

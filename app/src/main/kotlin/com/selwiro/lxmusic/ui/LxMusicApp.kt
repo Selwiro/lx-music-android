@@ -53,6 +53,9 @@ import com.selwiro.lxmusic.ui.components.MiniPlayerBar
 import com.selwiro.lxmusic.ui.components.ScreenHeader
 import com.selwiro.lxmusic.ui.navigation.TopLevelDestination
 import com.selwiro.lxmusic.ui.screens.mine.MineScreen
+import com.selwiro.lxmusic.ui.screens.library.FavoritesScreen
+import com.selwiro.lxmusic.ui.screens.library.RecentScreen
+import com.selwiro.lxmusic.ui.screens.library.UserPlaylistsScreen
 import com.selwiro.lxmusic.ui.screens.leaderboard.LeaderboardScreen
 import com.selwiro.lxmusic.ui.screens.player.PlayerScreen
 import com.selwiro.lxmusic.ui.screens.player.QueueScreen
@@ -66,6 +69,9 @@ private const val CUSTOM_SOURCES_ROUTE = "custom_sources"
 private const val SETTINGS_ROUTE = "settings"
 private const val PLAYER_ROUTE = "player"
 private const val QUEUE_ROUTE = "queue"
+private const val FAVORITES_ROUTE = "library/favorites"
+private const val RECENT_ROUTE = "library/recent"
+private const val PLAYLISTS_ROUTE = "library/playlists"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +90,9 @@ fun LxMusicApp() {
         SETTINGS_ROUTE -> R.string.settings_title
         QUEUE_ROUTE -> R.string.queue_title
         PLAYER_ROUTE -> R.string.player_title
+        FAVORITES_ROUTE -> R.string.mine_feature_favorites
+        RECENT_ROUTE -> R.string.mine_feature_recent
+        PLAYLISTS_ROUTE -> R.string.mine_feature_playlists
         else -> R.string.app_name
     }
 
@@ -194,6 +203,21 @@ fun LxMusicApp() {
                                         launchSingleTop = true
                                     }
                                 },
+                                onOpenFavorites = {
+                                    navController.navigate(FAVORITES_ROUTE) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onOpenRecent = {
+                                    navController.navigate(RECENT_ROUTE) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onOpenPlaylists = {
+                                    navController.navigate(PLAYLISTS_ROUTE) {
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onOpenSettings = {
                                     navController.navigate(SETTINGS_ROUTE) {
                                         launchSingleTop = true
@@ -217,6 +241,15 @@ fun LxMusicApp() {
                             }
                         },
                     )
+                }
+                composable(route = FAVORITES_ROUTE) {
+                    FavoritesScreen()
+                }
+                composable(route = RECENT_ROUTE) {
+                    RecentScreen()
+                }
+                composable(route = PLAYLISTS_ROUTE) {
+                    UserPlaylistsScreen()
                 }
                 composable(route = PLAYER_ROUTE) {
                     PlayerScreen(
