@@ -1,0 +1,223 @@
+package com.selwiro.lxmusic.core.source
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+class KwMusicSource(
+    private val httpClient: OkHttpClient = defaultHttpClient(),
+    private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
+) : MusicSource {
+    override val id: SourceId = KW_SOURCE_ID
+
+    override suspend fun searchMusic(
+        query: String,
+        page: Int,
+        limit: Int,
+    ): SearchPage {
+        require(query.isNotBlank()) { "query must not be blank" }
+        require(page >= 1) { "page must be >= 1" }
+        require(limit in 1..MusicSource.MAX_SEARCH_LIMIT) {
+            "limit must be in 1..${MusicSource.MAX_SEARCH_LIMIT}"
+        }
+
+        val url = baseUrl.newBuilder()
+            .addQueryParameter("client", "kt")
+            .addQueryParameter("all", query.trim())
+            .addQueryParameter("pn", (page - 1).toString())
+            .addQueryParameter("rn", limit.toString())
+            .addQueryParameter("uid", "794762570")
+            .addQueryParameter("ver", "kwplayer_ar_9.2.2.1")
+            .addQueryParameter("vipver", "1")
+            .addQueryParameter("show_copyright_off", "1")
+            .addQueryParameter("newver", "1")
+            .addQueryParameter("ft", "music")
+            .addQueryParameter("cluster", "0")
+            .addQueryParameter("strategy", "2012")
+            .addQueryParameter("encoding", "utf8")
+            .addQueryParameter("rformat", "json")
+            .addQueryParameter("vermerge", "1")
+            .addQueryParameter("mobi", "1")
+            .addQueryParameter("issubtitle", "1")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+
+        val response = try {
+            httpClient.newCall(request).awaitResponse()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: IOException) {
+            throw MusicSourceException("KW search request failed", error)
+        }
+
+        return response.use { httpResponse ->
+            if (!httpResponse.isSuccessful) {
+                throw MusicSourceException("KW search returned HTTP ${httpResponse.code}")
+            }
+            val body = try {
+                httpResponse.body.string()
+            } catch (error: IOException) {
+                throw MusicSourceException("Failed to read KW search response", error)
+            }
+            try {
+                parseSearchPage(body, page, limit)
+            } catch (error: MusicSourceException) {
+                throw error
+            } catch (error: Exception) {
+                throw MusicSourceException("Malformed KW search response", error)
+            }
+        }
+    }
+
+    private fun parseSearchPage(
+        body: String,
+        page: Int,
+        limit: Int,
+    ): SearchPage {
+        val root = Json.parseToJsonElement(body).jsonObject
+        val rawItems = root["abslist"]?.jsonArray
+            ?: throw MusicSourceException("KW search response has no song list")
+        val total = root["TOTAL"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+            ?: rawItems.size
+        return SearchPage(
+            source = KW_SOURCE_ID,
+            items = rawItems.map(::parseTrack),
+            page = page,
+            limit = limit,
+            total = total,
+        )
+    }
+
+    private fun parseTrack(element: JsonElement): MusicTrack {
+        val item = element.jsonObject
+        val rawId = item.string("MUSICRID")
+            ?: throw MusicSourceException("KW search item is missing MUSICRID")
+        val name = decodeHtmlEntities(item.string("SONGNAME"))
+            ?: throw MusicSourceException("KW search item is missing SONGNAME")
+        val artist = decodeHtmlEntities(item.string("ARTIST"))
+            .orEmpty()
+            .replace(SINGER_SEPARATOR_REGEX, "、")
+        val rawDuration = item.string("DURATION")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        val qualityInfo = item.string("N_MINFO") ?: item.string("MINFO")
+        return MusicTrack(
+            id = TrackId(KW_SOURCE_ID, rawId.removePrefix("MUSIC_")),
+            name = name,
+            artist = artist,
+            albumName = decodeHtmlEntities(item.string("ALBUM")).orEmpty(),
+            albumId = decodeHtmlEntities(item.string("ALBUMID")),
+            durationMs = rawDuration * 1000L,
+            coverUrl = null,
+            qualities = parseQualities(qualityInfo),
+        )
+    }
+
+    private fun parseQualities(rawInfo: String?): List<AudioQuality> {
+        if (rawInfo.isNullOrBlank()) return emptyList()
+        val found = mutableSetOf<AudioQuality>()
+        QUALITY_ENTRY_REGEX.findAll(rawInfo).forEach { match ->
+            val bitrate = match.groupValues[2].toIntOrNull()
+            when (bitrate) {
+                4000 -> found += AudioQuality.FLAC_24BIT
+                2000 -> found += AudioQuality.FLAC
+                320 -> found += AudioQuality.HIGH_320
+                128 -> found += AudioQuality.STANDARD_128
+            }
+        }
+        return AudioQuality.entries.filter { it in found }
+    }
+
+    private suspend fun Call.awaitResponse(): Response =
+        suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { cancel() }
+            enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (!continuation.isActive) return
+                        continuation.resumeWithException(
+                            if (call.isCanceled()) CancellationException("KW search cancelled") else e,
+                        )
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        if (continuation.isActive) {
+                            continuation.resume(response)
+                        } else {
+                            response.close()
+                        }
+                    }
+                },
+            )
+        }
+
+    private fun JsonObject.string(key: String): String? =
+        (this[key] as? JsonPrimitive)?.contentOrNull
+
+    private fun decodeHtmlEntities(value: String?): String? {
+        if (value == null || !value.contains('&')) return value
+        return HTML_ENTITY_REGEX.replace(value) { match ->
+            val entity = match.groupValues[1]
+            when {
+                entity.startsWith("#x", ignoreCase = true) ->
+                    entity.substring(2).toIntOrNull(16)?.toCodePointString() ?: match.value
+
+                entity.startsWith("#") ->
+                    entity.substring(1).toIntOrNull()?.toCodePointString() ?: match.value
+
+                else -> when (entity) {
+                    "amp" -> "&"
+                    "lt" -> "<"
+                    "gt" -> ">"
+                    "quot" -> "\""
+                    "apos" -> "'"
+                    "nbsp" -> " "
+                    else -> match.value
+                }
+            }
+        }
+    }
+
+    private fun Int.toCodePointString(): String? {
+        if (this !in 0..0x10FFFF || this in 0xD800..0xDFFF) return null
+        return String(Character.toChars(this))
+    }
+
+    companion object {
+        private val DEFAULT_BASE_URL = "https://search.kuwo.cn/r.s".toHttpUrl()
+        private const val DEFAULT_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
+        private val QUALITY_ENTRY_REGEX =
+            Regex("""level:(\w+),bitrate:(\d+),format:(\w+),size:([\w.]+)""")
+        private val SINGER_SEPARATOR_REGEX = Regex("""\s*&\s*""")
+        private val HTML_ENTITY_REGEX = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);""")
+        private val KW_SOURCE_ID = SourceId("kw")
+
+        fun defaultHttpClient(): OkHttpClient =
+            OkHttpClient.Builder()
+                .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+    }
+}

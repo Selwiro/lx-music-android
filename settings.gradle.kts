@@ -22,4 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "lx-music-native"
 include(":app")
+include(":core:source")
 include(":core:script")

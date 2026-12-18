@@ -1,0 +1,60 @@
+package com.selwiro.lxmusic.core.source
+
+@JvmInline
+value class SourceId(val value: String)
+
+data class TrackId(
+    val source: SourceId,
+    val value: String,
+)
+
+enum class AudioQuality(val id: String) {
+    FLAC_24BIT("flac24bit"),
+    FLAC("flac"),
+    WAV("wav"),
+    APE("ape"),
+    HIGH_320("320k"),
+    STANDARD_192("192k"),
+    STANDARD_128("128k"),
+}
+
+data class MusicTrack(
+    val id: TrackId,
+    val name: String,
+    val artist: String,
+    val albumName: String,
+    val albumId: String?,
+    val durationMs: Long,
+    val coverUrl: String?,
+    val qualities: List<AudioQuality>,
+)
+
+data class SearchPage(
+    val source: SourceId,
+    val items: List<MusicTrack>,
+    val page: Int,
+    val limit: Int,
+    val total: Int,
+) {
+    val hasMore: Boolean get() = page.toLong() * limit < total
+}
+
+interface MusicSource {
+    val id: SourceId
+
+    suspend fun searchMusic(
+        query: String,
+        page: Int = 1,
+        limit: Int = DEFAULT_SEARCH_LIMIT,
+    ): SearchPage
+
+    companion object {
+        const val DEFAULT_SEARCH_LIMIT = 30
+        const val MAX_SEARCH_LIMIT = 100
+    }
+}
+
+class MusicSourceException(
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)

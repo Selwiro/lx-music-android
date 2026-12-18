@@ -7,7 +7,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 应用 ID：`com.selwiro.lxmusic`（新应用身份，不覆盖安装旧版）
 - 最低系统：Android 6.0（API 23）
 - 编译/目标 SDK：compileSdk 37，targetSdk 36
-- 当前为 **M0 阶段**：原生工程骨架、Material 3 主题、4 个顶层入口、QuickJS 自定义源运行时和 Media3 后台播放原型已完成；搜索/播放界面仍为占位，不是可用音乐应用。
+- 当前为 **M0 阶段**：原生工程骨架、Material 3 主题、4 个顶层入口、QuickJS 自定义源运行时、Media3 后台播放原型和 KW 搜索适配器已完成；搜索/播放界面仍为占位，不是可用音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
 
 ## 工程环境
@@ -65,6 +65,7 @@ app/                         原生 Android 应用
   src/debug/assets/smoke_tone.wav
                              仅调试包包含的播放验证音频
 core/script/                 QuickJS 自定义源脚本运行时（Kotlin 宿主）
+core/source/                 源中立接口与 KW 搜索适配器
 gradle/libs.versions.toml    版本目录
 legacy-rn/                   旧 React Native 源码归档，不参与构建
 ```
@@ -85,6 +86,13 @@ legacy-rn/                   旧 React Native 源码归档，不参与构建
 - 覆盖：`PlaybackService` 提供 Media3 会话；播放本地 smoke 音频后按 Home 切到后台仍保持播放；系统媒体通知出现且带媒体操作；暂停、继续、停止；清理通知。
 - `PlaybackService` 使用 `ExoPlayer`、音频焦点处理、`handleAudioBecomingNoisy`、唤醒模式和 Media3 默认通知；清单包含媒体播放前台服务权限和 `MediaButtonReceiver`。
 - 运行时 `POST_NOTIFICATIONS` 授权流程尚未接入 UI；测试通过 UiAutomation 授权。实际界面触发播放和队列解析属于 M1。
+
+### KW 搜索适配器
+
+- `./gradlew :core:source:testDebugUnitTest`
+- 固定夹具测试 4 个通过、1 个可选真实网络测试默认跳过；覆盖请求参数、两首歌曲解析、HTML 实体、歌手分隔、时长、音质与 HTTP/响应失败。
+- 2026-12-18 手动执行 `LX_LIVE_SOURCE_CHECK=1 ./gradlew :core:source:testDebugUnitTest --tests '*KwLiveSearchTest*'` 通过：返回 2 条，`total=3292`，首条为“发如雪 - 周杰伦”。
+- 真实网络测试默认跳过，不进入 CI 门禁。接口和边界见 [`core/source/README.md`](core/source/README.md)。
 
 ## 设计边界
 
