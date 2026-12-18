@@ -18,6 +18,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - **M1.2 基础音乐库与自建播放列表（T019）**已实现：播放页可收藏当前歌曲或加入自建歌单，“我的”页接入我喜欢的音乐、最近播放和我的歌单；最近播放自动记录，自建歌单支持创建、重命名、删除、增删歌曲与播放，数据写入 `files/music_library.json` 并跨重启保留。
 - **M1.2 歌词读取、翻译与同步展示（T020）**已实现：KW/KG/TX/WY/MG 歌词读取与 LRC 解析，支持翻译/罗马音字段；播放页可进入歌词页，按进度高亮当前行并自动滚动，含加载/空/错误/重试状态。
 - **M1.2 播放增强（T021）**已实现：搜索结果支持“下一首播放/加入播放队列”，队列与模式持久化并可在重启后恢复；设置页可选播放音质；播放 URL 写入本地缓存并支持回退；Android 13+ 首次播放时请求通知权限。
+- **M1.2 系统媒体控制（T022）**已实现：系统媒体通知提供上一首/下一首按钮，蓝牙/耳机媒体按键的上一首/下一首接入应用队列；播放/暂停继续由 Media3 默认处理。
 - **界面视觉重构（T012）**已完成：跟随系统明暗的自定义 Material 3 配色、氛围渐变背景、封面式渐变占位图、悬浮迷你播放条、沉浸式播放页、真实播放进度与队列/搜索/我的/音源页面统一视觉。
 - M1.2 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
@@ -35,6 +36,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 音乐库与自建歌单：`FileMusicLibraryRepository` 持久化收藏、最近播放（最近 100 首）与自建歌单；`PlayerViewModel` 在曲目变化时记录最近播放，`PlayerScreen` 提供收藏和加入歌单入口；`LibraryViewModel` 驱动我喜欢的音乐、最近播放与我的歌单页面，歌单支持创建、重命名、删除、增删歌曲与播放。
 - 歌词：`core:source` 新增 `Lyrics`/`LyricLine`/`LrcParser`，五个平台适配器提供歌词读取（KW 解压解码、KG 搜索并下载、TX/WY 公开接口、MG 使用搜索/详情附带的 `lrcUrl`）；`PlayerScreen` 增加歌词入口，`LyricsViewModel`/`LyricsScreen` 高亮并自动滚动当前行。
 - 播放增强：`PlaybackQueue` 支持追加与下一首插入及快照恢复；`FilePlaybackStateStore` 将队列、当前项、重复/随机模式写入 `files/playback_state.json`，重启后恢复为暂停状态并可继续播放；`FilePlaybackUrlCache` 保存 24 小时内最多 200 条播放 URL，解析失败时按同曲目/同音质优先，其次同名同歌手跨来源回退；`PlayerViewModel` 推送设置页音质偏好，`TrackPlaybackRequestFactory` 在可用时优先使用；`LxMusicApp` 在播放开始时请求 `POST_NOTIFICATIONS`。
+- 系统媒体控制：`PlaybackService` 为 Hilt 服务，向 `TrackPlaybackController` 派发上一首/下一首；`MediaSession.Callback` 在 `onCustomCommand` 中处理通知按钮自定义命令，在 `onMediaButtonEvent` 中截获 `KEYCODE_MEDIA_NEXT/PREVIOUS` 与 `KEYCODE_MEDIA_SKIP_FORWARD/BACKWARD`；通过 `setMediaButtonPreferences` 将自定义上一首/下一首放入媒体按钮的 back/forward 槽位。
 - 播放参数来源字段：`MusicTrack.extra` 携带 `hash`、`strMediaMid`、`albumMid`、`songId`、`copyrightId`、`lrcUrl` 等来源字段，并在生成旧版 `musicInfo` 时合并，支持自定义源按平台解析 URL。
 - 自定义源管理：文件选择器导入、粘贴导入、头部注释元数据解析、本地持久化、活动源切换/删除、QuickJS 加载与能力展示、错误重试。
 - 单曲播放链路：搜索结果点击 → 活动自定义源 `musicUrl` → 解析 URL → Media3 `PlaybackService`；无活动源、源不支持、无共同音质、解析/播放错误展示。
@@ -49,7 +51,6 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 平台歌单分类/标签/排序、批量操作、本地音乐、评论、同步、备份导入导出、桌面歌词。
 - 跨源实时回退、播放位置恢复、定时、倍速。
 - 当前设置页覆盖主题、搜索显示开关、音质偏好、音源入口与版本；缓存管理、通知等设置将随对应功能接入。
-- 系统媒体通知/蓝牙媒体按键与应用队列的上一首/下一首联动（当前由应用内 UI 控制）。
 - 真实第三方自定义源脚本的全量兼容回归，以及 `formData`、`binary` 等脚本桥能力。
 - 通知权限在 API 33+ 首次播放时请求一次；尚缺设置页权限状态与再次请求入口。
 - 真实专辑封面加载：当前搜索结果未提供封面，UI 使用本地生成的渐变封面占位。
@@ -223,7 +224,17 @@ legacy-rn/                        旧 React Native 源码归档，不参与构�
   - 搜索 `Jay` 后通过曲目卡片菜单选择“下一首播放”和“加入播放队列”，队列由 50 首变为 52 首，插入项位于当前项之后、追加项位于队尾，并写入 `playback_state.json`。
   - 强制停止并重启后，迷你播放条恢复上次队列与当前曲目；播放页显示“第 7 首 / 共 52 首”，点击播放进入 `PLAYING(3)`。
   - 清除活动自定义源并重启后再次播放同一歌曲，仍通过缓存 URL 进入 `PLAYING(3)`，验证缓存回退。
-- 当前限制：队列持久化不保存播放进度；缓存回退基于已缓存 URL（同曲目优先，或同名同歌手跨来源缓存），不做实时跨源搜索解析；缓存过期后不刷新；未提供缓存管理 UI；系统媒体上一首/下一首与队列联动仍未接入。
+- 当前限制：队列持久化不保存播放进度；缓存回退基于已缓存 URL（同曲目优先，或同名同歌手跨来源缓存），不做实时跨源搜索解析；缓存过期后不刷新；未提供缓存管理 UI。
+
+### 系统媒体控制验证（T022）
+
+- 自动检查：`./gradlew testDebugUnitTest lintDebug assembleDebug :core:script:connectedDebugAndroidTest :app:connectedDebugAndroidTest` 通过；app 单元测试 77 个、core:source 固定测试 33 个、app 仪器测试 5 个、core:script 仪器测试 3 个通过；lint 0 error、13 warning。
+- 手动模拟器验证（Android 14，arm64，深色，临时合成测试源）：
+  - `dumpsys media_session` 的应用会话显示 custom actions `上一首` 与 `下一首`，图标与媒体控制按钮已注册。
+  - 使用 `adb shell cmd media_session dispatch next` / `previous` 发送系统媒体按键，`playback_state.json` 的 `currentIndex` 依次从 0→1→0，队列元数据与播放同步。
+  - 展开系统通知栏可见媒体卡片：上一首、暂停/播放、下一首按钮齐全；点击通知中的下一首与上一首后，`currentIndex` 依次从 3→4→3，播放保持正常。
+  - 播放/暂停仍由 Media3 默认媒体会话处理；通知栏截图见 [媒体通知](../docs/assets/ui-media-notification.png)。
+- 当前限制：队列边界处按钮仍显示（由应用层 `playNext`/`playPrevious` 决定是否可切换）；Media3 服务仍只持有当前媒体项，队列与自动切歌继续由应用层控制器维护；系统媒体按键走 `MediaSession.Callback`，尚未单独验证蓝牙硬件实体按键；媒体通知按钮文案来自当前应用语言。
 
 ## M1.1 验证
 

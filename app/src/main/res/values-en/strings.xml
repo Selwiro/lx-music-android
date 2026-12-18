@@ -67,6 +67,8 @@
     <string name="queue_actions">Track actions</string>
     <string name="queue_play_next">Play next</string>
     <string name="queue_add">Add to queue</string>
+    <string name="media_previous">Previous</string>
+    <string name="media_next">Next</string>
     <string name="queue_current">Now playing</string>
     <string name="queue_position">Track %1$d of %2$d</string>
     <string name="search_screen_subtitle">Find your next favorite track</string>
