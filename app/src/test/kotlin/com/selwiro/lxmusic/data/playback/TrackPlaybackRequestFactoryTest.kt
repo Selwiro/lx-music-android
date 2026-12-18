@@ -47,6 +47,22 @@ class TrackPlaybackRequestFactoryTest {
     }
 
     @Test
+    fun includesSourceSpecificExtraFieldsInLegacyMusicInfo() {
+        val request = TrackPlaybackRequestFactory.create(
+            track = track().copy(
+                extra = mapOf(
+                    "hash" to "FILE_HASH",
+                    "strMediaMid" to "MEDIA_MID",
+                ),
+            ),
+            capabilities = capabilities(qualities = listOf("128k")),
+        )
+
+        assertEquals("FILE_HASH", request.musicInfo["hash"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("MEDIA_MID", request.musicInfo["strMediaMid"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
     fun rejectsSourceThatIsNotSupportedByScript() {
         assertThrows(TrackPlaybackException::class.java) {
             TrackPlaybackRequestFactory.create(

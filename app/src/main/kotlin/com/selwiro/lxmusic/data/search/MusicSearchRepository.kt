@@ -1,10 +1,14 @@
 package com.selwiro.lxmusic.data.search
 
 import com.selwiro.lxmusic.core.source.KwMusicSource
+import com.selwiro.lxmusic.core.source.KgMusicSource
+import com.selwiro.lxmusic.core.source.MgMusicSource
 import com.selwiro.lxmusic.core.source.MusicSourceException
 import com.selwiro.lxmusic.core.source.MusicSources
 import com.selwiro.lxmusic.core.source.SearchPage
 import com.selwiro.lxmusic.core.source.SourceId
+import com.selwiro.lxmusic.core.source.TxMusicSource
+import com.selwiro.lxmusic.core.source.WyMusicSource
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,6 +24,10 @@ interface MusicSearchRepository {
 @Singleton
 class DefaultMusicSearchRepository @Inject constructor(
     private val kwMusicSource: KwMusicSource,
+    private val kgMusicSource: KgMusicSource,
+    private val txMusicSource: TxMusicSource,
+    private val wyMusicSource: WyMusicSource,
+    private val mgMusicSource: MgMusicSource,
 ) : MusicSearchRepository {
     override suspend fun search(
         source: SourceId,
@@ -28,6 +36,10 @@ class DefaultMusicSearchRepository @Inject constructor(
         limit: Int,
     ): SearchPage = when (source) {
         MusicSources.KW -> kwMusicSource.searchMusic(query, page, limit)
+        MusicSources.KG -> kgMusicSource.searchMusic(query, page, limit)
+        MusicSources.TX -> txMusicSource.searchMusic(query, page, limit)
+        MusicSources.WY -> wyMusicSource.searchMusic(query, page, limit)
+        MusicSources.MG -> mgMusicSource.searchMusic(query, page, limit)
         else -> throw MusicSourceException("Unsupported search source: ${source.value}")
     }
 }

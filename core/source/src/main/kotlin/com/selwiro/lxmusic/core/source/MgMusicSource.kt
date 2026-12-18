@@ -1,0 +1,135 @@
+package com.selwiro.lxmusic.core.source
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.security.MessageDigest
+
+class MgMusicSource(
+    private val httpClient: OkHttpClient = defaultSearchHttpClient(),
+    private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
+) : MusicSource {
+    override val id: SourceId = MusicSources.MG
+
+    override suspend fun searchMusic(
+        query: String,
+        page: Int,
+        limit: Int,
+    ): SearchPage {
+        validateSearchArguments(query, page, limit)
+        val keyword = query.trim()
+        val timestamp = System.currentTimeMillis().toString()
+        val sign = md5Hex(
+            keyword + SIGNATURE_MD5 + SIGNATURE_SUFFIX + DEVICE_ID + timestamp,
+        )
+        val url = baseUrl.newBuilder()
+            .addQueryParameter("isCorrect", "0")
+            .addQueryParameter("isCopyright", "1")
+            .addQueryParameter("searchSwitch", SEARCH_SWITCH)
+            .addQueryParameter("pageSize", limit.toString())
+            .addQueryParameter("text", keyword)
+            .addQueryParameter("pageNo", page.toString())
+            .addQueryParameter("sort", "0")
+            .addQueryParameter("sid", "USS")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("uiVersion", "A_music_3.6.1")
+            .header("deviceId", DEVICE_ID)
+            .header("timestamp", timestamp)
+            .header("sign", sign)
+            .header("channel", "0146921")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .get()
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "MG") as? JsonObject
+            ?: throw MusicSourceException("Malformed MG search response")
+        val code = root.text("code")
+        if (code != "000000") {
+            throw MusicSourceException("MG search failed: ${root.text("info") ?: code ?: "unknown error"}")
+        }
+        val payload = root.obj("songResultData")
+            ?: throw MusicSourceException("MG search response is missing songResultData")
+        val groups = payload.array("resultList")
+            ?: throw MusicSourceException("MG search response is missing resultList")
+        val items = mutableListOf<MusicTrack>()
+        val seen = mutableSetOf<String>()
+        groups.forEach groupLoop@{ group ->
+            val groupItems = group as? JsonArray ?: return@groupLoop
+            groupItems.forEach itemLoop@{ element ->
+                val raw = element as? JsonObject ?: return@itemLoop
+                val songId = raw.text("songId") ?: return@itemLoop
+                val copyrightId = raw.text("copyrightId") ?: return@itemLoop
+                if (!seen.add(copyrightId)) return@itemLoop
+                val qualitySet = buildSet {
+                    raw.array("audioFormats")?.objects()?.forEach { format ->
+                        when (format.text("formatType")) {
+                            "PQ" -> add(AudioQuality.STANDARD_128)
+                            "HQ" -> add(AudioQuality.HIGH_320)
+                            "SQ" -> add(AudioQuality.FLAC)
+                            "ZQ24" -> add(AudioQuality.FLAC_24BIT)
+                        }
+                    }
+                }
+                val extras = buildMap {
+                    put("copyrightId", copyrightId)
+                    raw.text("lrcUrl")?.takeIf { it.isNotBlank() }?.let { put("lrcUrl", it) }
+                    raw.text("mrcUrl")?.takeIf { it.isNotBlank() }?.let { put("mrcUrl", it) }
+                    raw.text("trcUrl")?.takeIf { it.isNotBlank() }?.let { put("trcUrl", it) }
+                }
+                items += MusicTrack(
+                    id = TrackId(id, songId),
+                    name = decodeSearchEntities(raw.text("name") ?: raw.text("songName")),
+                    artist = singerNames(raw.array("singerList")),
+                    albumName = decodeSearchEntities(raw.text("album")),
+                    albumId = raw.text("albumId"),
+                    durationMs = (raw.longValue("duration") ?: 0L).coerceAtLeast(0L) * 1000L,
+                    coverUrl = coverUrl(raw),
+                    qualities = AudioQuality.entries.filter { it in qualitySet },
+                    extra = extras,
+                )
+            }
+        }
+        return SearchPage(
+            source = id,
+            items = items,
+            page = page,
+            limit = limit,
+            total = payload.intValue("totalCount") ?: root.intValue("resultNum") ?: items.size,
+        )
+    }
+
+    private fun coverUrl(raw: JsonObject): String? {
+        val path = listOf("img3", "img2", "img1")
+            .mapNotNull { raw.text(it)?.takeIf { value -> value.isNotBlank() } }
+            .firstOrNull()
+            ?: return null
+        return when {
+            path.startsWith("http://") || path.startsWith("https://") -> path
+            path.startsWith("//") -> "https:$path"
+            else -> "https://d.musicapp.migu.cn$path"
+        }
+    }
+
+    companion object {
+        private val DEFAULT_BASE_URL =
+            "https://jadeite.migu.cn/music_search/v3/search/searchAll".toHttpUrl()
+        private const val DEVICE_ID = "963B7AA0D21511ED807EE5846EC87D20"
+        private const val SIGNATURE_MD5 = "6cdc72a439cef99a3418d2a78aa28c73"
+        private const val SIGNATURE_SUFFIX = "yyapp2d16148780a1dcc7408e06336b98cfd50"
+        private const val SEARCH_SWITCH =
+            """{"song":1,"album":0,"singer":0,"tagSong":1,"mvSong":0,"bestShow":1,"songlist":0,"lyricSong":0}"""
+        private const val DEFAULT_USER_AGENT =
+            "Mozilla/5.0 (Linux; U; Android 11.0.0; zh-cn; MI 11 Build/OPR1.170623.032) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30"
+
+        private fun md5Hex(input: String): String =
+            MessageDigest.getInstance("MD5")
+                .digest(input.toByteArray(Charsets.UTF_8))
+                .joinToString(separator = "") { byte ->
+                    byte.toUByte().toString(16).padStart(2, '0')
+                }
+    }
+}

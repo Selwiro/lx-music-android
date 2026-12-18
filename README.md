@@ -9,14 +9,17 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 编译/目标 SDK：compileSdk 37，targetSdk 36
 - 当前完成 **M1 第一迭代（M1.1）**：KW 搜索、自定义源管理、搜索曲目经自定义源解析 URL 并用 Media3 播放单曲，以及基础播放页。
 - **M1.2 第一切片**已实现：从搜索结果建立播放队列、自动下一首、上一首/下一首、单曲循环/列表循环/顺序播放、随机播放和队列页。
+- **M1.2 搜索扩展（T013）**已实现：KW/KG/TX/WY/MG 五个平台的原生搜索适配器、搜索结果来源切换、分页搜索，以及与来源相关的曲目元数据传递。
 - **界面视觉重构（T012）**已完成：跟随系统明暗的自定义 Material 3 配色、氛围渐变背景、封面式渐变占位图、悬浮迷你播放条、沉浸式播放页、真实播放进度与队列/搜索/我的/音源页面统一视觉。
-- M1 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
+- M1.2 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
 
 ### 已实现
 
 - 4 个 Material 3 顶层入口：搜索、歌单、排行榜、我的；歌单/排行榜使用同一套“即将上线”视觉。
-- KW 搜索 UI：大标题与氛围背景、建议关键词、输入与 IME 搜索、加载/错误/空状态、带封面式占位图的结果卡片、“播放全部”、分页“加载更多”。
+- 五平台搜索 UI：KW、KG、TX、WY、MG 来源 chips、大标题与氛围背景、建议关键词、输入与 IME 搜索、加载/错误/空状态、带封面式占位图的结果卡片、“播放全部”、分页“加载更多”；来源名称和结果总数随平台更新。
+- 多平台搜索适配器：`core:source` 提供 KW/KG/TX/WY/MG 的独立原生适配器；TX 发送当前 `zzc` 签名请求，MG 发送带 MD5 签名的移动端请求，WY 使用公开搜索端点，搜索结果映射为 `MusicTrack`/`TrackId`。
+- 播放参数来源字段：`MusicTrack.extra` 携带 `hash`、`strMediaMid`、`albumMid`、`songId`、`copyrightId`、`lrcUrl` 等来源字段，并在生成旧版 `musicInfo` 时合并，支持自定义源按平台解析 URL。
 - 自定义源管理：文件选择器导入、粘贴导入、头部注释元数据解析、本地持久化、活动源切换/删除、QuickJS 加载与能力展示、错误重试。
 - 单曲播放链路：搜索结果点击 → 活动自定义源 `musicUrl` → 解析 URL → Media3 `PlaybackService`；无活动源、源不支持、无共同音质、解析/播放错误展示。
 - 播放队列：点击搜索结果时以当前可见结果建立队列；支持自动下一首、上一首/下一首、单曲循环、列表循环、顺序播放、随机播放和队列项切换。
@@ -27,12 +30,13 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 
 ### 尚未实现
 
-- 其余 4 个平台的搜索、歌单/排行榜读取、自建播放列表、本地音乐、歌词、评论、同步、备份导入导出、桌面歌词。
+- 歌单/排行榜读取、搜索历史与热门搜索、全来源聚合搜索、自建播放列表、本地音乐、歌词、评论、同步、备份导入导出、桌面歌词。
 - 单独的“加入当前队列/下一首播放”入口；跨源回退、URL 缓存、音质设置、定时、倍速、完整设置 UI。
 - 系统媒体通知/蓝牙媒体按键与应用队列的上一首/下一首联动（当前由应用内 UI 控制）。
 - 真实第三方自定义源脚本的全量兼容回归，以及 `formData`、`binary` 等脚本桥能力。
 - 运行时 `POST_NOTIFICATIONS` 权限请求 UI；手动/仪器测试通过 `UiAutomation` 授权。
 - 真实专辑封面加载：当前搜索结果未提供封面，UI 使用本地生成的渐变封面占位。
+- WY 公开搜索响应不返回音质权限信息，当前结果展示通用 128K/320K/FLAC/24bit 音质占位；实际播放仍由活动自定义源能力和可用 URL 决定。
 
 ## 工程环境
 
@@ -72,7 +76,7 @@ Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 
 当前测试规模（2026-12-18）：
 
-- app 单元测试 31 个通过；core:source 固定测试 4 个通过，另有 1 个可选真实网络测试默认跳过。
+- app 单元测试 35 个通过；core:source 固定测试 9 个通过，另有 5 个可选真实网络测试默认跳过（设置 `LX_LIVE_SOURCE_CHECK=1` 后运行，其中 KW/KG/TX/WY/MG 均通过）。
 - app 仪器测试 5 个通过；core:script 仪器测试 3 个通过。
 - 仪器测试平台：Android 14（API 34）arm64 模拟器。
 
@@ -84,7 +88,7 @@ CI 配置见 [`.github/workflows/android.yml`](.github/workflows/android.yml)。
 app/                              原生 Android 应用
   src/main/kotlin/com/selwiro/lxmusic/
     MainActivity.kt / LxMusicApplication.kt
-    data/search/                  搜索仓库（KW）
+    data/search/                  搜索仓库（KW/KG/TX/WY/MG 路由）
     data/source/                  自定义源脚本解析、文件存储、QuickJS 加载仓库
     data/playback/                曲目→脚本参数映射、播放队列、MediaController 播放控制
     feature/search/               搜索 ViewModel / UiState
@@ -95,7 +99,7 @@ app/                              原生 Android 应用
   src/main/res/                   中文、繁体中文、英文字符串、图标
   src/debug/assets/smoke_tone.wav 仅调试包的播放验证音频
 core/script/                      QuickJS 自定义源运行时（Kotlin 宿主）
-core/source/                      源中立搜索接口与 KW 适配器
+core/source/                      源中立搜索接口与 KW/KG/TX/WY/MG 搜索适配器
 gradle/libs.versions.toml         版本目录
 legacy-rn/                        旧 React Native 源码归档，不参与构建
 ```
@@ -117,6 +121,16 @@ legacy-rn/                        旧 React Native 源码归档，不参与构�
   - 浅色模式：搜索页、我的、迷你播放条、播放页、队列页与自定义源页均完成截图核验，保持相同层级和对比度。
   - 播放页实时显示进度/时间；上一首、下一首、随机、顺序/列表循环/单曲循环、队列入口可用。
 - 参考 Spotify 的沉浸式播放器与悬浮迷你播放，以及网易云音乐的卡片式音乐库层级；使用自有配色/渐变/占位封面，不复制第三方商标、实际封面或版权素材。
+
+### 搜索扩展验证（T013）
+
+- 自动检查：`./gradlew testDebugUnitTest lintDebug assembleDebug :core:script:connectedDebugAndroidTest :app:connectedDebugAndroidTest` 通过；app 单元测试 35 个（含新增来源切换测试）、core:source 固定测试 9 个通过、app 仪器测试 5 个、core:script 仪器测试 3 个通过；lint 0 error、13 warning。
+- 可选真实网络检查：`LX_LIVE_SOURCE_CHECK=1 ./gradlew :core:source:testDebugUnitTest --tests 'com.selwiro.lxmusic.core.source.PlatformLiveSearchTest'` 中 KG、TX、WY、MG 四个平台均真实搜索成功；KW 既有真实检查也通过。
+- 手动模拟器验证（Android 14，arm64，深色）：
+  - 搜索页显示五个来源 chips；选择 KG 后点击建议词，结果摘要为“酷狗音乐 · 共 480 首”，再依次切到 TX/WY/MG，摘要分别变为“QQ 音乐 · 共 997 首”“网易云音乐 · 共 276 首”“咪咕音乐 · 共 174 首”。
+  - 切入 MG 结果后点击首曲，迷你播放条显示曲目，`dumpsys media_session` 状态为 `PLAYING(3)`；播放使用只存在于临时目录和设备缓存的测试脚本，不进入仓库、APK 或测试资产。
+  - 搜索结果同时出现 24bit/FLAC/320K/128K 四个音质徽章时，使用 FlowRow 自动换行；当前深色模拟器中四项徽章可在卡片内完整显示，不再逐字竖排。
+- 当前限制：TX 的签名搜索协议依赖上游非公开接口；WY 搜索结果的音质是通用占位；搜索历史、热门搜索、全来源聚合、歌单/排行榜等 M1.2 其他项尚未实现。
 
 ## M1.1 验证
 
@@ -143,7 +157,7 @@ legacy-rn/                        旧 React Native 源码归档，不参与构�
 - 旧自定义源脚本是 JavaScript，兼容它们需要脚本引擎。采用“Kotlin 原生宿主 + 内嵌 QuickJS 脚本运行时”，宿主能力全部原生实现。
 - 不内置播放 URL 或第三方自定义源脚本。
 - 应用身份与发布签名独立于旧版；旧数据通过备份导入或同步迁移。
-- 单曲播放目前不包含队列、自动下一首和跨源回退；这些能力在 M1.2 实现，不把当前临时流程当作最终队列架构。
+- 播放 URL 仍由活动自定义源提供；内置五平台搜索适配器只负责元数据检索，不内置或下载第三方自定义源脚本。
 
 ## 上游与许可
 

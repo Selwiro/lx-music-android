@@ -15,6 +15,10 @@
     <string name="search_loading_more">正在加载…</string>
     <string name="search_summary">%1$s · 共 %2$d 首</string>
     <string name="source_kw_name">酷我音乐</string>
+    <string name="source_kg_name">酷狗音乐</string>
+    <string name="source_tx_name">QQ 音乐</string>
+    <string name="source_wy_name">网易云音乐</string>
+    <string name="source_mg_name">咪咕音乐</string>
     <string name="navigate_back">返回</string>
     <string name="custom_sources_title">自定义音源</string>
     <string name="custom_sources_entry_subtitle">导入并管理旧版兼容脚本</string>

@@ -75,6 +75,9 @@ object TrackPlaybackRequestFactory {
             put("types", types)
             put("_types", qualityMap)
             put("typeUrl", buildJsonObject {})
+            track.extra.forEach { (key, value) ->
+                put(key, JsonPrimitive(value))
+            }
         }
     }
 

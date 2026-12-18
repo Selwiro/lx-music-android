@@ -1,9 +1,12 @@
 package com.selwiro.lxmusic.feature.search
 
+import com.selwiro.lxmusic.core.source.MusicSources
+import com.selwiro.lxmusic.core.source.SourceId
 import com.selwiro.lxmusic.core.source.MusicTrack
 
 data class SearchUiState(
     val query: String = "",
+    val selectedSource: SourceId = MusicSources.KW,
     val items: List<MusicTrack> = emptyList(),
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,

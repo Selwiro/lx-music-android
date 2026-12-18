@@ -15,6 +15,10 @@
     <string name="search_loading_more">Loading…</string>
     <string name="search_summary">%1$s · %2$d songs</string>
     <string name="source_kw_name">Kuwo Music</string>
+    <string name="source_kg_name">Kugou Music</string>
+    <string name="source_tx_name">QQ Music</string>
+    <string name="source_wy_name">NetEase Cloud Music</string>
+    <string name="source_mg_name">Migu Music</string>
     <string name="navigate_back">Back</string>
     <string name="custom_sources_title">Custom sources</string>
     <string name="custom_sources_entry_subtitle">Import and manage legacy-compatible scripts</string>

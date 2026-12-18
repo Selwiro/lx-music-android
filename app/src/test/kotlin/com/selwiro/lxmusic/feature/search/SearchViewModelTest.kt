@@ -190,6 +190,46 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun switchingSourceRerunsCurrentQueryAgainstTheSelectedPlatform() {
+        repository = FakeSearchRepository { _, _, _, _ ->
+            pageOf(page = 1, total = 10, items = listOf(track("1")))
+        }
+        viewModel = SearchViewModel(repository, playbackController)
+        viewModel.onQueryChange("周杰伦")
+        viewModel.search()
+        advanceUntilIdle()
+
+        viewModel.onSourceSelected(MusicSources.KG)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(MusicSources.KG, state.selectedSource)
+        assertEquals("周杰伦", state.query)
+        assertEquals(MusicSources.KG, repository.calls.last().source)
+        assertEquals("周杰伦", repository.calls.last().query)
+    }
+
+    @Test
+    fun switchingSourceWithBlankQueryDoesNotSearch() {
+        viewModel.onSourceSelected(MusicSources.WY)
+        advanceUntilIdle()
+
+        assertEquals(MusicSources.WY, viewModel.uiState.value.selectedSource)
+        assertTrue(repository.calls.isEmpty())
+    }
+
+    @Test
+    fun editingQueryKeepsSelectedSource() {
+        viewModel.onSourceSelected(MusicSources.TX)
+        viewModel.onQueryChange("晴天")
+
+        val state = viewModel.uiState.value
+        assertEquals(MusicSources.TX, state.selectedSource)
+        assertEquals("晴天", state.query)
+        assertFalse(state.hasSearched)
+    }
+
+    @Test
     fun playFailureIsExposedToTheSearchScreen() {
         playbackController.failure = TrackPlaybackException("No active custom source")
 

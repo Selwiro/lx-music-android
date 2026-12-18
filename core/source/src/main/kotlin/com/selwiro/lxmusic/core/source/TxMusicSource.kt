@@ -1,0 +1,183 @@
+package com.selwiro.lxmusic.core.source
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.ByteString
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.UUID
+import kotlin.random.Random
+
+class TxMusicSource(
+    private val httpClient: OkHttpClient = defaultSearchHttpClient(),
+    private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
+) : MusicSource {
+    override val id: SourceId = MusicSources.TX
+
+    override suspend fun searchMusic(
+        query: String,
+        page: Int,
+        limit: Int,
+    ): SearchPage {
+        validateSearchArguments(query, page, limit)
+        val payload = buildPayload(query.trim(), page, limit).toString()
+        val url = baseUrl.newBuilder()
+            .addQueryParameter("sign", TxSearchSigner.sign(payload))
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Referer", "https://y.qq.com/")
+            .header("Accept", "application/json")
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val root = executeSearchJsonRequest(httpClient, request, "TX") as? JsonObject
+            ?: throw MusicSourceException("Malformed TX search response")
+        if (root.intValue("code")?.let { it != 0 } == true) {
+            throw MusicSourceException("TX search failed: ${root.text("message") ?: "code ${root.text("code")}"}")
+        }
+        val service = root.obj("music.search.SearchCgiService")
+            ?: root.obj("req")
+            ?: throw MusicSourceException("TX search response is missing service result")
+        if (service.intValue("code")?.let { it != 0 } == true) {
+            throw MusicSourceException(
+                "TX search failed: ${service.text("message") ?: "code ${service.text("code")}"}",
+            )
+        }
+        val data = service.obj("data")
+            ?: throw MusicSourceException("TX search response is missing data")
+        val songs = data.obj("body")?.obj("song")?.array("list")
+            ?: throw MusicSourceException("TX search response is missing songs")
+        val items = songs.objects().mapNotNull { raw ->
+            val songId = raw.text("mid") ?: return@mapNotNull null
+            val file = raw.obj("file") ?: return@mapNotNull null
+            val mediaMid = file.text("media_mid") ?: return@mapNotNull null
+            val album = raw.obj("album")
+            val albumId = album?.text("mid").orEmpty()
+            val qualitySet = buildSet {
+                if ((file.longValue("size_128mp3") ?: 0L) > 0L) add(AudioQuality.STANDARD_128)
+                if ((file.longValue("size_320mp3") ?: 0L) > 0L) add(AudioQuality.HIGH_320)
+                if ((file.longValue("size_flac") ?: 0L) > 0L) add(AudioQuality.FLAC)
+                if ((file.longValue("size_hires") ?: 0L) > 0L) add(AudioQuality.FLAC_24BIT)
+            }
+            val extras = buildMap {
+                put("strMediaMid", mediaMid)
+                if (albumId.isNotBlank()) put("albumMid", albumId)
+                raw.text("id")?.let { put("songId", it) }
+            }
+            MusicTrack(
+                id = TrackId(id, songId),
+                name = decodeSearchEntities(raw.text("title") ?: raw.text("name")),
+                artist = singerNames(raw.array("singer")),
+                albumName = decodeSearchEntities(album?.text("name")),
+                albumId = albumId.takeIf { it.isNotBlank() },
+                durationMs = (raw.longValue("interval") ?: 0L).coerceAtLeast(0L) * 1000L,
+                coverUrl = coverUrl(albumId, raw),
+                qualities = AudioQuality.entries.filter { it in qualitySet },
+                extra = extras,
+            )
+        }
+        return SearchPage(
+            source = id,
+            items = items,
+            page = page,
+            limit = limit,
+            total = data.obj("meta")?.intValue("sum") ?: items.size,
+        )
+    }
+
+    private fun buildPayload(query: String, page: Int, limit: Int): JsonObject =
+        buildJsonObject {
+            put(
+                "comm",
+                buildJsonObject {
+                    put("_channelid", "0")
+                    put("_os_version", "6.2.9200-2")
+                    put("ct", "19")
+                    put("cv", "2151")
+                    put("guid", "1F70E520B2EAA7D25E11760783C53CA9")
+                    put("patch", "118")
+                    put("psrf_access_token_expiresAt", 0)
+                    put("psrf_qqaccess_token", "")
+                    put("psrf_qqopenid", "")
+                    put("psrf_qqunionid", "")
+                    put("tmeAppID", "qqmusic")
+                    put("tmeLoginType", 0)
+                    put("uin", "0")
+                    put("wid", "7223299733393904640")
+                },
+            )
+            put(
+                "music.search.SearchCgiService",
+                buildJsonObject {
+                    put("module", "music.search.SearchCgiService")
+                    put("method", "DoSearchForQQMusicDesktop")
+                    put(
+                        "param",
+                        buildJsonObject {
+                            put("grp", 1)
+                            put("num_per_page", limit)
+                            put("page_num", page)
+                            put("query", query)
+                            put("remoteplace", "txt.newclient.top")
+                            put("search_type", 0)
+                            put("searchid", searchId())
+                        },
+                    )
+                },
+            )
+        }
+
+    private fun searchId(): String =
+        UUID.randomUUID().toString().replace("-", "").uppercase(Locale.ROOT) +
+            Random.nextInt(100_000).toString().padStart(5, '0')
+
+    private fun coverUrl(albumId: String, raw: JsonObject): String? {
+        if (albumId.isNotBlank()) {
+            return "https://y.gtimg.cn/music/photo_new/T002R500x500M000$albumId.jpg"
+        }
+        val singerMid = raw.array("singer")?.objects()?.firstOrNull()?.text("mid")
+        return singerMid?.takeIf { it.isNotBlank() }?.let {
+            "https://y.gtimg.cn/music/photo_new/T001R500x500M000$it.jpg"
+        }
+    }
+
+    companion object {
+        private val DEFAULT_BASE_URL = "https://u.y.qq.com/cgi-bin/musics.fcg".toHttpUrl()
+        private val JSON_MEDIA_TYPE = "application/json".toMediaType()
+        private const val DEFAULT_USER_AGENT = "QQMusic 14090508(android 12)"
+    }
+}
+
+internal object TxSearchSigner {
+    private val PART_1_INDEXES = intArrayOf(23, 14, 6, 36, 16, 7, 19)
+    private val PART_2_INDEXES = intArrayOf(16, 1, 32, 12, 19, 27, 8, 5)
+    private val SCRAMBLE_VALUES = intArrayOf(
+        89, 39, 179, 150, 218, 82, 58, 252, 177, 52,
+        186, 123, 120, 64, 242, 133, 143, 161, 121, 179,
+    )
+
+    fun sign(payload: String): String {
+        val hash = MessageDigest.getInstance("SHA-1")
+            .digest(payload.toByteArray(Charsets.UTF_8))
+            .joinToString(separator = "") { "%02X".format(it.toInt() and 0xFF) }
+        val part1 = PART_1_INDEXES.joinToString(separator = "") { hash[it].toString() }
+        val part2 = PART_2_INDEXES.joinToString(separator = "") { hash[it].toString() }
+        val part3 = ByteArray(20) { index ->
+            (SCRAMBLE_VALUES[index] xor hash.substring(index * 2, index * 2 + 2).toInt(16)).toByte()
+        }
+        val encoded = ByteString.of(*part3)
+            .base64()
+            .replace("+", "")
+            .replace("/", "")
+            .replace("=", "")
+        return "zzc$part1$encoded$part2".lowercase(Locale.ROOT)
+    }
+}

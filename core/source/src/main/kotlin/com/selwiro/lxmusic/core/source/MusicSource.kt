@@ -5,6 +5,10 @@ value class SourceId(val value: String)
 
 object MusicSources {
     val KW = SourceId("kw")
+    val KG = SourceId("kg")
+    val TX = SourceId("tx")
+    val WY = SourceId("wy")
+    val MG = SourceId("mg")
 }
 
 data class TrackId(
@@ -31,6 +35,7 @@ data class MusicTrack(
     val durationMs: Long,
     val coverUrl: String?,
     val qualities: List<AudioQuality>,
+    val extra: Map<String, String> = emptyMap(),
 )
 
 data class SearchPage(

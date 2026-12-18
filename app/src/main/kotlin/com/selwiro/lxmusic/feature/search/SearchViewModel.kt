@@ -4,8 +4,8 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selwiro.lxmusic.core.source.MusicSource
-import com.selwiro.lxmusic.core.source.MusicSources
 import com.selwiro.lxmusic.core.source.MusicTrack
+import com.selwiro.lxmusic.core.source.SourceId
 import com.selwiro.lxmusic.data.playback.TrackPlaybackController
 import com.selwiro.lxmusic.data.search.MusicSearchRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,11 +31,36 @@ class SearchViewModel @Inject constructor(
 
     fun onQueryChange(query: String) {
         activeJob?.cancel()
-        _uiState.value = SearchUiState(query = query)
+        _uiState.value = SearchUiState(
+            query = query,
+            selectedSource = _uiState.value.selectedSource,
+        )
+    }
+
+    fun onSourceSelected(source: SourceId) {
+        val current = _uiState.value
+        if (current.selectedSource == source) return
+        activeJob?.cancel()
+        _uiState.update {
+            it.copy(
+                selectedSource = source,
+                items = emptyList(),
+                isLoading = false,
+                isLoadingMore = false,
+                hasSearched = false,
+                errorMessage = null,
+                playbackError = null,
+                page = 0,
+                total = 0,
+                hasMore = false,
+            )
+        }
+        if (current.query.isNotBlank()) search()
     }
 
     fun search() {
         val query = _uiState.value.query.trim()
+        val source = _uiState.value.selectedSource
         if (query.isEmpty()) return
 
         activeJob?.cancel()
@@ -55,13 +80,13 @@ class SearchViewModel @Inject constructor(
         activeJob = viewModelScope.launch {
             try {
                 val result = repository.search(
-                    source = MusicSources.KW,
+                    source = source,
                     query = query,
                     page = 1,
                     limit = PAGE_SIZE,
                 )
                 _uiState.update { current ->
-                    if (current.query.trim() != query) {
+                    if (current.query.trim() != query || current.selectedSource != source) {
                         current
                     } else {
                         current.copy(
@@ -79,7 +104,7 @@ class SearchViewModel @Inject constructor(
             } catch (error: Exception) {
                 Log.w(TAG, "Search failed for query '$query'", error)
                 _uiState.update { current ->
-                    if (current.query.trim() != query) {
+                    if (current.query.trim() != query || current.selectedSource != source) {
                         current
                     } else {
                         current.copy(
@@ -95,6 +120,7 @@ class SearchViewModel @Inject constructor(
     fun loadMore() {
         val state = _uiState.value
         val query = state.query.trim()
+        val source = state.selectedSource
         if (query.isEmpty() || state.isLoading || state.isLoadingMore || !state.hasMore) return
 
         activeJob?.cancel()
@@ -102,13 +128,13 @@ class SearchViewModel @Inject constructor(
         activeJob = viewModelScope.launch {
             try {
                 val result = repository.search(
-                    source = MusicSources.KW,
+                    source = source,
                     query = query,
                     page = state.page + 1,
                     limit = PAGE_SIZE,
                 )
                 _uiState.update { current ->
-                    if (current.query.trim() != query) {
+                    if (current.query.trim() != query || current.selectedSource != source) {
                         current
                     } else {
                         current.copy(
@@ -126,7 +152,7 @@ class SearchViewModel @Inject constructor(
             } catch (error: Exception) {
                 Log.w(TAG, "Load more failed for query '$query'", error)
                 _uiState.update { current ->
-                    if (current.query.trim() != query) {
+                    if (current.query.trim() != query || current.selectedSource != source) {
                         current
                     } else {
                         current.copy(

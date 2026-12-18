@@ -1,5 +1,6 @@
 package com.selwiro.lxmusic.ui.screens.search
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -7,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -34,6 +38,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +70,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.selwiro.lxmusic.R
 import com.selwiro.lxmusic.core.source.AudioQuality
+import com.selwiro.lxmusic.core.source.MusicSources
 import com.selwiro.lxmusic.core.source.MusicTrack
+import com.selwiro.lxmusic.core.source.SourceId
 import com.selwiro.lxmusic.feature.search.SearchUiState
 import com.selwiro.lxmusic.feature.search.SearchViewModel
 import com.selwiro.lxmusic.ui.components.ScreenHeader
@@ -82,6 +89,7 @@ fun SearchScreen(
         state = state,
         onQueryChange = viewModel::onQueryChange,
         onSearch = viewModel::search,
+        onSourceSelected = viewModel::onSourceSelected,
         onPlayAll = viewModel::playAll,
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
@@ -95,6 +103,7 @@ private fun SearchContent(
     state: SearchUiState,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
+    onSourceSelected: (SourceId) -> Unit,
     onPlayAll: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
@@ -104,6 +113,7 @@ private fun SearchContent(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val suggestions = stringArrayResource(R.array.search_suggestions).toList()
+    val selectedSourceName = stringResource(sourceLabelRes(state.selectedSource))
 
     val handleTrackClick: (MusicTrack) -> Unit = { track ->
         focusManager.clearFocus()
@@ -125,6 +135,11 @@ private fun SearchContent(
         focusManager.clearFocus()
         keyboardController?.hide()
         onPlayAll()
+    }
+    val handleSourceSelected: (SourceId) -> Unit = { source ->
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onSourceSelected(source)
     }
 
     Column(
@@ -178,6 +193,34 @@ private fun SearchContent(
                 unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SEARCH_SOURCE_OPTIONS.forEach { option ->
+                val selected = state.selectedSource == option.id
+                FilterChip(
+                    selected = selected,
+                    onClick = { handleSourceSelected(option.id) },
+                    label = { Text(text = stringResource(option.labelRes)) },
+                    leadingIcon = if (selected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
 
         if (state.playbackError != null) {
@@ -220,6 +263,7 @@ private fun SearchContent(
             else -> {
                 SearchResults(
                     state = state,
+                    sourceName = selectedSourceName,
                     onPlayAll = handlePlayAll,
                     onLoadMore = onLoadMore,
                     onRetry = onRetry,
@@ -359,6 +403,7 @@ private fun SearchLanding(
 @Composable
 private fun SearchResults(
     state: SearchUiState,
+    sourceName: String,
     onPlayAll: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
@@ -380,7 +425,7 @@ private fun SearchResults(
                 Text(
                     text = stringResource(
                         R.string.search_summary,
-                        stringResource(R.string.source_kw_name),
+                        sourceName,
                         state.total,
                     ),
                     style = MaterialTheme.typography.titleMedium,
@@ -444,6 +489,7 @@ private fun SearchResults(
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun SearchTrackCard(
     track: MusicTrack,
     onClick: () -> Unit,
@@ -496,7 +542,10 @@ private fun SearchTrackCard(
                 }
                 if (track.qualities.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         track.qualities.take(4).forEach { quality ->
                             QualityBadge(quality = quality)
                         }
@@ -674,11 +723,34 @@ private fun PlaybackErrorBanner(
 }
 
 private fun AudioQuality.displayLabel(): String = when (this) {
-    AudioQuality.FLAC_24BIT -> "24bit FLAC"
+    AudioQuality.FLAC_24BIT -> "24bit"
     AudioQuality.FLAC -> "FLAC"
     AudioQuality.WAV -> "WAV"
     AudioQuality.APE -> "APE"
     AudioQuality.HIGH_320 -> "320K"
     AudioQuality.STANDARD_192 -> "192K"
     AudioQuality.STANDARD_128 -> "128K"
+}
+
+private data class SearchSourceOption(
+    val id: SourceId,
+    @StringRes val labelRes: Int,
+)
+
+private val SEARCH_SOURCE_OPTIONS = listOf(
+    SearchSourceOption(MusicSources.KW, R.string.source_kw_name),
+    SearchSourceOption(MusicSources.KG, R.string.source_kg_name),
+    SearchSourceOption(MusicSources.TX, R.string.source_tx_name),
+    SearchSourceOption(MusicSources.WY, R.string.source_wy_name),
+    SearchSourceOption(MusicSources.MG, R.string.source_mg_name),
+)
+
+@StringRes
+private fun sourceLabelRes(source: SourceId): Int = when (source) {
+    MusicSources.KW -> R.string.source_kw_name
+    MusicSources.KG -> R.string.source_kg_name
+    MusicSources.TX -> R.string.source_tx_name
+    MusicSources.WY -> R.string.source_wy_name
+    MusicSources.MG -> R.string.source_mg_name
+    else -> R.string.source_kw_name
 }
