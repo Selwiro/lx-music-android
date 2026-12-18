@@ -51,4 +51,16 @@
     <string name="player_resolving_url">Resolving playback URL…</string>
     <string name="player_error">Playback failed</string>
     <string name="search_playback_error">Unable to play</string>
+    <string name="player_previous">Previous</string>
+    <string name="player_next">Next</string>
+    <string name="player_shuffle">Shuffle</string>
+    <string name="player_repeat">Repeat mode</string>
+    <string name="player_repeat_off">Repeat off</string>
+    <string name="player_repeat_all">Repeat all</string>
+    <string name="player_repeat_one">Repeat one</string>
+    <string name="player_queue">Queue (%1$d)</string>
+    <string name="queue_title">Playback queue</string>
+    <string name="queue_empty">Playback queue is empty</string>
+    <string name="queue_current">Now playing</string>
+    <string name="queue_position">Track %1$d of %2$d</string>
 </resources>

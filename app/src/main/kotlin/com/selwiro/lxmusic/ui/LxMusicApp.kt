@@ -45,11 +45,13 @@ import com.selwiro.lxmusic.ui.components.MiniPlayerBar
 import com.selwiro.lxmusic.ui.navigation.TopLevelDestination
 import com.selwiro.lxmusic.ui.screens.mine.MineScreen
 import com.selwiro.lxmusic.ui.screens.player.PlayerScreen
+import com.selwiro.lxmusic.ui.screens.player.QueueScreen
 import com.selwiro.lxmusic.ui.screens.search.SearchScreen
 import com.selwiro.lxmusic.ui.screens.source.CustomSourcesScreen
 
 private const val CUSTOM_SOURCES_ROUTE = "custom_sources"
 private const val PLAYER_ROUTE = "player"
+private const val QUEUE_ROUTE = "queue"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +66,7 @@ fun LxMusicApp() {
     val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
     val titleRes = currentDestination?.labelRes ?: when (currentRoute) {
         PLAYER_ROUTE -> R.string.player_title
+        QUEUE_ROUTE -> R.string.queue_title
         CUSTOM_SOURCES_ROUTE -> R.string.custom_sources_title
         else -> R.string.app_name
     }
@@ -92,6 +95,8 @@ fun LxMusicApp() {
                     MiniPlayerBar(
                         state = playbackState,
                         onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onPlayPrevious = playerViewModel::playPrevious,
+                        onPlayNext = playerViewModel::playNext,
                         onOpenPlayer = {
                             navController.navigate(PLAYER_ROUTE) {
                                 launchSingleTop = true
@@ -154,6 +159,21 @@ fun LxMusicApp() {
                 PlayerScreen(
                     state = playbackState,
                     onTogglePlayPause = playerViewModel::togglePlayPause,
+                    onPlayPrevious = playerViewModel::playPrevious,
+                    onPlayNext = playerViewModel::playNext,
+                    onToggleShuffle = playerViewModel::toggleShuffle,
+                    onCycleRepeatMode = playerViewModel::cycleRepeatMode,
+                    onOpenQueue = {
+                        navController.navigate(QUEUE_ROUTE) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(route = QUEUE_ROUTE) {
+                QueueScreen(
+                    state = playbackState,
+                    onPlayIndex = playerViewModel::playAt,
                 )
             }
         }

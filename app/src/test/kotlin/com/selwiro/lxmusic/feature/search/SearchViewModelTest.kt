@@ -143,6 +143,29 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun playPassesVisibleSearchResultsAsQueue() {
+        repository = FakeSearchRepository { _, _, _, _ ->
+            pageOf(
+                page = 1,
+                total = 30,
+                items = listOf(track("1"), track("2"), track("3")),
+            )
+        }
+        viewModel = SearchViewModel(repository, playbackController)
+        viewModel.onQueryChange("周杰伦")
+        viewModel.search()
+        advanceUntilIdle()
+
+        viewModel.play(track("2"))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(track("1"), track("2"), track("3")),
+            playbackController.queues.single(),
+        )
+    }
+
+    @Test
     fun playFailureIsExposedToTheSearchScreen() {
         playbackController.failure = TrackPlaybackException("No active custom source")
 
@@ -187,15 +210,27 @@ private class FakeTrackPlaybackController : TrackPlaybackController {
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state
     val played = mutableListOf<MusicTrack>()
+    val queues = mutableListOf<List<MusicTrack>>()
     var failure: Throwable? = null
 
-    override suspend fun play(track: MusicTrack) {
+    override suspend fun play(track: MusicTrack, queue: List<MusicTrack>) {
         failure?.let { throw it }
         played += track
+        queues += queue
         _state.value = PlaybackState(currentTrack = track)
     }
 
+    override suspend fun playAt(index: Int) = Unit
+
+    override suspend fun playNext() = Unit
+
+    override suspend fun playPrevious() = Unit
+
     override suspend fun togglePlayPause() = Unit
+
+    override suspend fun toggleShuffle() = Unit
+
+    override suspend fun cycleRepeatMode() = Unit
 
     override suspend fun stop() = Unit
 }

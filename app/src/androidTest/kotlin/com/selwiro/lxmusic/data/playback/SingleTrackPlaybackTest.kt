@@ -67,7 +67,7 @@ class SingleTrackPlaybackTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 val playbackController = MediaTrackPlaybackController(context, repository)
                 controller = playbackController
-                playbackController.play(track())
+                playbackController.play(track(), listOf(track()))
 
                 assertTrue(
                     "Playback did not start: ${playbackController.state.value}",

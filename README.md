@@ -8,6 +8,7 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - 最低系统：Android 6.0（API 23）
 - 编译/目标 SDK：compileSdk 37，targetSdk 36
 - 当前完成 **M1 第一迭代（M1.1）**：KW 搜索、自定义源管理、搜索曲目经自定义源解析 URL 并用 Media3 播放单曲，以及基础播放页。
+- **M1.2 第一切片**已实现：从搜索结果建立播放队列、自动下一首、上一首/下一首、单曲循环/列表循环/顺序播放、随机播放和队列页。
 - M1 其余部分、M2/M3 能力尚未实现；当前仍不是功能完整的音乐应用。
 - 旧 React Native 源码保留在 [`legacy-rn/`](legacy-rn/) 供迁移对照，不参与 Gradle 构建。
 
@@ -17,14 +18,17 @@ Kotlin + Jetpack Compose + Material 3 的 LX Music Android 原生重构工程。
 - KW 搜索 UI：输入与 IME 搜索、加载/错误/空状态、结果卡片、分页“加载更多”。
 - 自定义源管理：文件选择器导入、粘贴导入、头部注释元数据解析、本地持久化、活动源切换/删除、QuickJS 加载与能力展示、错误重试。
 - 单曲播放链路：搜索结果点击 → 活动自定义源 `musicUrl` → 解析 URL → Media3 `PlaybackService`；无活动源、源不支持、无共同音质、解析/播放错误展示。
-- 迷你播放条与“正在播放”页：显示当前曲目/歌手/专辑、播放/暂停、解析中状态和错误提示。
+- 播放队列：点击搜索结果时以当前可见结果建立队列；支持自动下一首、上一首/下一首、单曲循环、列表循环、顺序播放、随机播放和队列项切换。
+- 迷你播放条与“正在播放”页：显示当前曲目/歌手/专辑、队列位置、播放/暂停、上一首/下一首、播放模式、解析中状态和错误提示。
+- 队列页：列出队列曲目、高亮当前播放项，点击可切换。
 - 自定义源存储：`filesDir/custom_sources/` 下保存脚本与 `index.json`，脚本上限 1 MiB。
 
 ### 尚未实现
 
 - 其余 4 个平台的搜索、歌单/排行榜读取、自建播放列表、本地音乐、歌词、评论、同步、备份导入导出、桌面歌词。
-- 播放队列/自动下一首、跨源回退、URL 缓存、音质设置、定时、倍速、完整设置 UI。
-- 真实第三方自定义源脚本的完整兼容回归，以及 `formData`、`binary` 等脚本桥能力。
+- 单独的“加入当前队列/下一首播放”入口；跨源回退、URL 缓存、音质设置、定时、倍速、完整设置 UI。
+- 系统媒体通知/蓝牙媒体按键与应用队列的上一首/下一首联动（当前由应用内 UI 控制）。
+- 真实第三方自定义源脚本的全量兼容回归，以及 `formData`、`binary` 等脚本桥能力。
 - 运行时 `POST_NOTIFICATIONS` 权限请求 UI；手动/仪器测试通过 `UiAutomation` 授权。
 
 ## 工程环境
@@ -65,8 +69,8 @@ Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 
 当前测试规模（2026-12-18）：
 
-- app 单元测试 21 个通过；core:source 固定测试 4 个通过，另有 1 个可选真实网络测试默认跳过。
-- app 仪器测试 4 个通过；core:script 仪器测试 3 个通过。
+- app 单元测试 30 个通过；core:source 固定测试 4 个通过，另有 1 个可选真实网络测试默认跳过。
+- app 仪器测试 5 个通过；core:script 仪器测试 3 个通过。
 - 仪器测试平台：Android 14（API 34）arm64 模拟器。
 
 CI 配置见 [`.github/workflows/android.yml`](.github/workflows/android.yml)。CI 执行构建、单元测试和 lint；仪器测试目前需本地设备/模拟器。
@@ -79,7 +83,7 @@ app/                              原生 Android 应用
     MainActivity.kt / LxMusicApplication.kt
     data/search/                  搜索仓库（KW）
     data/source/                  自定义源脚本解析、文件存储、QuickJS 加载仓库
-    data/playback/                曲目→脚本参数映射、MediaController 播放控制
+    data/playback/                曲目→脚本参数映射、播放队列、MediaController 播放控制
     feature/search/               搜索 ViewModel / UiState
     feature/source/               自定义源管理 ViewModel / UiState
     feature/player/               播放状态 ViewModel
@@ -92,6 +96,15 @@ core/source/                      源中立搜索接口与 KW 适配器
 gradle/libs.versions.toml         版本目录
 legacy-rn/                        旧 React Native 源码归档，不参与构建
 ```
+
+## M1.2 第一切片验证
+
+- 自动化：`PlaybackQueueTest` 8 个（队列替换/跳转、自动下一首、单曲循环、列表循环、随机顺序）；`QueuePlaybackTest` 在模拟器验证第一首播放结束后自动切到队列第二首；`SearchViewModelTest` 验证点击搜索结果时把当前可见结果作为队列传入。
+- 手动模拟器验证（2026-12-18）：
+  - 搜索 `Jay Chou` 后点击“晴天”，播放队列显示 30 首，当前为第 1 首。
+  - 迷你播放条显示上一首/播放暂停/下一首；`正在播放` 页显示队列位置、随机/顺序或循环模式图标、“播放队列（30）”入口。
+  - 打开队列页，当前项高亮；点击列表项会切换当前曲目并回到队列位置；上一首/下一首按钮可切换索引；重复点击播放模式按钮会在“顺序播放 → 列表循环 → 单曲循环 → 顺序播放”间变化。
+- 外部真实自定义源仅作为测试用途在设备/临时目录运行，未进入仓库、APK 或测试资产：8 个源完成导入与 QuickJS 能力识别，7 个源解析出 KW 播放 URL；2 个源通过系统文件选择器实际导入；1 个源完成 Media3 真实播放，另 1 个源解析成功但音频 CDN 返回 HTTP 410。测试后已清理设备数据。
 
 ## M1.1 验证
 

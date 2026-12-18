@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +30,8 @@ import com.selwiro.lxmusic.data.playback.PlaybackState
 fun MiniPlayerBar(
     state: PlaybackState,
     onTogglePlayPause: () -> Unit,
+    onPlayPrevious: () -> Unit,
+    onPlayNext: () -> Unit,
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -51,9 +54,18 @@ fun MiniPlayerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(
+                onClick = onPlayPrevious,
+                enabled = track != null && state.queue.size > 1,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_skip_previous_24),
+                    contentDescription = stringResource(R.string.player_previous),
+                )
+            }
             FilledTonalIconButton(
                 onClick = onTogglePlayPause,
                 enabled = track != null && !state.isPreparing,
@@ -74,7 +86,16 @@ fun MiniPlayerBar(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            IconButton(
+                onClick = onPlayNext,
+                enabled = track != null && state.queue.size > 1,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_skip_next_24),
+                    contentDescription = stringResource(R.string.player_next),
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
             Column(
                 modifier = Modifier
                     .weight(1f)

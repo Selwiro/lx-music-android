@@ -148,7 +148,8 @@ class SearchViewModel @Inject constructor(
         _uiState.update { it.copy(playbackError = null) }
         playJob = viewModelScope.launch {
             try {
-                playbackController.play(track)
+                val queue = _uiState.value.items.ifEmpty { listOf(track) }
+                playbackController.play(track, queue)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

@@ -12,12 +12,18 @@ import com.selwiro.lxmusic.data.source.CustomSourceRepository
 import com.selwiro.lxmusic.playback.PlaybackService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executor
 import javax.inject.Inject
@@ -33,6 +39,10 @@ class MediaTrackPlaybackController @Inject constructor(
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val commandMutex = Mutex()
+    private var playbackQueue = PlaybackQueue()
+    private var autoAdvanceJob: Job? = null
     private var mediaController: MediaController? = null
 
     private val playerListener = object : Player.Listener {
@@ -41,8 +51,11 @@ class MediaTrackPlaybackController @Inject constructor(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+            if (playbackState == Player.STATE_READY) {
                 _state.update { it.copy(isPreparing = false) }
+            } else if (playbackState == Player.STATE_ENDED) {
+                _state.update { it.copy(isPreparing = false) }
+                scheduleAutoAdvance()
             }
         }
 
@@ -57,9 +70,105 @@ class MediaTrackPlaybackController @Inject constructor(
         }
     }
 
-    override suspend fun play(track: MusicTrack) {
+    override suspend fun play(track: MusicTrack, queue: List<MusicTrack>) {
+        cancelAutoAdvance()
+        commandMutex.withLock {
+            val effectiveQueue = when {
+                queue.isEmpty() -> listOf(track)
+                queue.any { it.id == track.id } -> queue
+                else -> queue + track
+            }
+            val startIndex = effectiveQueue
+                .indexOfFirst { it.id == track.id }
+                .coerceAtLeast(0)
+            playbackQueue.replaceQueue(effectiveQueue, startIndex)
+            playCurrentLocked(throwOnError = true)
+        }
+    }
+
+    override suspend fun playAt(index: Int) {
+        cancelAutoAdvance()
+        commandMutex.withLock {
+            if (playbackQueue.jumpTo(index)) {
+                playCurrentLocked(throwOnError = false)
+            }
+        }
+    }
+
+    override suspend fun playNext() {
+        cancelAutoAdvance()
+        commandMutex.withLock {
+            if (playbackQueue.advance(automatic = false) != null) {
+                playCurrentLocked(throwOnError = false)
+            }
+        }
+    }
+
+    override suspend fun playPrevious() {
+        cancelAutoAdvance()
+        commandMutex.withLock {
+            if (playbackQueue.retreat() != null) {
+                playCurrentLocked(throwOnError = false)
+            }
+        }
+    }
+
+    override suspend fun togglePlayPause() {
+        withContext(Dispatchers.Main.immediate) {
+            val controller = mediaController ?: return@withContext
+            if (controller.currentMediaItem == null) return@withContext
+            runCatching {
+                if (controller.isPlaying) {
+                    controller.pause()
+                } else {
+                    if (controller.playbackState == Player.STATE_ENDED) {
+                        controller.seekTo(0)
+                    }
+                    controller.play()
+                }
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(errorMessage = error.message ?: "Playback control failed")
+                }
+            }
+        }
+    }
+
+    override suspend fun toggleShuffle() {
+        commandMutex.withLock {
+            playbackQueue.toggleShuffle()
+            _state.update { it.withQueueState(playbackQueue) }
+        }
+    }
+
+    override suspend fun cycleRepeatMode() {
+        commandMutex.withLock {
+            playbackQueue.cycleRepeatMode()
+            _state.update { it.withQueueState(playbackQueue) }
+        }
+    }
+
+    override suspend fun stop() {
+        cancelAutoAdvance()
+        commandMutex.withLock {
+            withContext(Dispatchers.Main.immediate) {
+                mediaController?.let { controller ->
+                    controller.stop()
+                    controller.clearMediaItems()
+                }
+            }
+            playbackQueue = PlaybackQueue()
+            _state.value = PlaybackState()
+        }
+    }
+
+    private suspend fun playCurrentLocked(throwOnError: Boolean) {
+        val track = playbackQueue.currentTrack ?: run {
+            if (throwOnError) throw TrackPlaybackException("Playback queue is empty")
+            return
+        }
         _state.update {
-            it.copy(
+            it.withQueueState(playbackQueue).copy(
                 currentTrack = track,
                 isPlaying = false,
                 isPreparing = true,
@@ -67,6 +176,9 @@ class MediaTrackPlaybackController @Inject constructor(
             )
         }
         try {
+            withContext(Dispatchers.Main.immediate) {
+                mediaController?.pause()
+            }
             val activeSource = customSourceRepository.activeState()
             val capabilities = activeSource.capabilities
                 ?: throw TrackPlaybackException(
@@ -107,40 +219,56 @@ class MediaTrackPlaybackController @Inject constructor(
                     errorMessage = error.message ?: "Unable to play",
                 )
             }
-            throw error as? TrackPlaybackException
-                ?: TrackPlaybackException(error.message ?: "Unable to play", error)
+            if (throwOnError) {
+                throw error as? TrackPlaybackException
+                    ?: TrackPlaybackException(error.message ?: "Unable to play", error)
+            }
         }
     }
 
-    override suspend fun togglePlayPause() {
-        withContext(Dispatchers.Main.immediate) {
-            val controller = mediaController ?: return@withContext
-            if (controller.currentMediaItem == null) return@withContext
-            runCatching {
-                if (controller.isPlaying) {
-                    controller.pause()
-                } else {
-                    if (controller.playbackState == Player.STATE_ENDED) {
-                        controller.seekTo(0)
-                    }
-                    controller.play()
-                }
-            }.onFailure { error ->
-                _state.update {
-                    it.copy(errorMessage = error.message ?: "Playback control failed")
+    private fun scheduleAutoAdvance() {
+        if (playbackQueue.tracks.isEmpty()) return
+        autoAdvanceJob?.cancel()
+        autoAdvanceJob = scope.launch {
+            commandMutex.withLock {
+                if (playbackQueue.repeatMode == RepeatMode.ONE) {
+                    replayCurrentLocked()
+                } else if (playbackQueue.advance(automatic = true) != null) {
+                    playCurrentLocked(throwOnError = false)
                 }
             }
         }
     }
 
-    override suspend fun stop() {
+    private suspend fun replayCurrentLocked() {
+        val controller = mediaController ?: return
+        val track = playbackQueue.currentTrack ?: return
         withContext(Dispatchers.Main.immediate) {
-            val controller = mediaController ?: return@withContext
-            controller.stop()
-            controller.clearMediaItems()
-            _state.value = PlaybackState()
+            if (controller.currentMediaItem == null) return@withContext
+            controller.seekTo(0)
+            controller.play()
+        }
+        _state.update {
+            it.withQueueState(playbackQueue).copy(
+                currentTrack = track,
+                isPreparing = false,
+                errorMessage = null,
+            )
         }
     }
+
+    private fun cancelAutoAdvance() {
+        autoAdvanceJob?.cancel()
+        autoAdvanceJob = null
+    }
+
+    private fun PlaybackState.withQueueState(queue: PlaybackQueue): PlaybackState =
+        copy(
+            queue = queue.tracks,
+            currentIndex = queue.currentIndex,
+            repeatMode = queue.repeatMode,
+            shuffleEnabled = queue.shuffleEnabled,
+        )
 
     private suspend fun ensureController(): MediaController =
         withContext(Dispatchers.Main.immediate) {

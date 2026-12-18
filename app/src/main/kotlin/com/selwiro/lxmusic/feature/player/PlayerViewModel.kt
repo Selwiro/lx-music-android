@@ -20,4 +20,34 @@ class PlayerViewModel @Inject constructor(
             playbackController.togglePlayPause()
         }
     }
+
+    fun playAt(index: Int) {
+        viewModelScope.launch {
+            playbackController.playAt(index)
+        }
+    }
+
+    fun playNext() {
+        viewModelScope.launch {
+            playbackController.playNext()
+        }
+    }
+
+    fun playPrevious() {
+        viewModelScope.launch {
+            playbackController.playPrevious()
+        }
+    }
+
+    fun toggleShuffle() {
+        viewModelScope.launch {
+            playbackController.toggleShuffle()
+        }
+    }
+
+    fun cycleRepeatMode() {
+        viewModelScope.launch {
+            playbackController.cycleRepeatMode()
+        }
+    }
 }
